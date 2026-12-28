@@ -210,6 +210,19 @@ Which entities exist depends on your account and your selection:
   measured, and the totals of the months stay the same. You can switch at any time.
 - Years that the portal no longer lists stay in the statistics. *Rebuild history* can
   restore them, too, as long as you do not remove the integration.
+- With history import enabled and a **static price** in the Energy dashboard, choose
+  *Historical costs* under *History and statistics*:
+  - **Off** (default): Home Assistant books the costs in the month in which the portal
+    publishes the consumption.
+  - **Add missing and new months**: adds old months at the current price and assigns new
+    ones to the month of the consumption. Costs that are already booked stay, even after
+    a price change.
+  - **Recalculate all months**: overwrites all imported months with the current price,
+    even after every price change.
+
+  The price on the day of the publication counts. So enter a new price only after the last
+  month with the old price has appeared. Price entities and separate cost sensors are not
+  changed.
 - The integration needs one login per update, plus one for the setup.
 - Rooms and comparisons of earlier months are read in the background after the setup,
   because the portal needs one request for each month. This takes about a minute.
@@ -237,6 +250,12 @@ entities:
 ```
 
 For the rooms, list all of them under `entities` and use `chart_type: bar-stack`.
+
+For the costs, list the cost sensors that Home Assistant creates for the prices in the
+Energy dashboard, e.g. `sensor.brudirekt_heating_cost`. With *Add missing and new months*,
+the card also shows the months before the setup:
+
+<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/costs.png" width="500" alt="Costs per month for heating, hot water and cold water">
 
 ### Message on your phone
 

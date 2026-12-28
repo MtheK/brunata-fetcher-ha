@@ -53,10 +53,12 @@
             "name": "Historie und Statistik",
             "data": {
               "import_history": "Gesamte Historie in die Statistik eintragen",
+              "cost_history": "Historische Kosten",
               "spread_months": "Monatsverbrauch auf die Tage verteilen"
             },
             "data_description": {
               "import_history": "Füllt die Langzeitstatistik (Energie-Dashboard) mit den Monaten vor der Einrichtung und ordnet neue Monate dem richtigen Monat zu. Ausschalten löscht nichts, was schon eingetragen ist.",
+              "cost_history": "Erfordert den Import der Historie und einen festen Preis im Energie-Dashboard. „Fehlende und neue Monate“ ergänzt alte Monate zum aktuellen Preis und ordnet neue dem richtigen Monat zu. Schon gebuchte Kosten bleiben, auch nach einer Preisänderung. „Alle Monate neu berechnen“ überschreibt alle Kosten mit dem aktuellen Preis, auch nach jeder Preisänderung.",
               "spread_months": "Das Portal kennt nur Monatswerte. Aus: Der Verbrauch eines Monats steht in der letzten Stunde des Monats. An: Er wird gleichmäßig auf alle Tage des Monats verteilt. Die Tageswerte sind dann berechnet, nicht gemessen. Die Monatssummen bleiben gleich. Betrifft nur die eingetragene Historie, nicht die Werte der Sensoren."
             }
           },
@@ -142,11 +144,13 @@
             "name": "Historie und Statistik",
             "data": {
               "import_history": "Gesamte Historie in die Statistik eintragen",
+              "cost_history": "Historische Kosten",
               "spread_months": "Monatsverbrauch auf die Tage verteilen",
               "rewrite_statistics": "Vorhandene Statistik angleichen"
             },
             "data_description": {
               "import_history": "Füllt die Langzeitstatistik (Energie-Dashboard) mit den Monaten vor der Einrichtung und ordnet neue Monate dem richtigen Monat zu. Ausschalten löscht nichts, was schon eingetragen ist.",
+              "cost_history": "Erfordert den Import der Historie und einen festen Preis im Energie-Dashboard. „Fehlende und neue Monate“ ergänzt alte Monate zum aktuellen Preis und ordnet neue dem richtigen Monat zu. Schon gebuchte Kosten bleiben, auch nach einer Preisänderung. „Alle Monate neu berechnen“ überschreibt alle Kosten mit dem aktuellen Preis, auch nach jeder Preisänderung.",
               "spread_months": "Das Portal kennt nur Monatswerte. Aus: Der Verbrauch eines Monats steht in der letzten Stunde des Monats. An: Er wird gleichmäßig auf alle Tage des Monats verteilt. Die Tageswerte sind dann berechnet, nicht gemessen. Die Monatssummen bleiben gleich. Betrifft nur die eingetragene Historie, nicht die Werte der Sensoren.",
               "rewrite_statistics": "Betrifft Statistiken, die es vor dieser Integration schon gab, z. B. vom Add-on. An: Sie werden durch die Werte aus dem Portal ersetzt und um fehlende Monate ergänzt. Aus: Sie bleiben, wie sie sind, und bekommen keine Historie. Lege vorher ein Backup an, die alten Werte sind sonst verloren."
             }
@@ -174,6 +178,13 @@
     }
   },
   "selector": {
+    "cost_history": {
+      "options": {
+        "off": "Aus",
+        "missing": "Fehlende und neue Monate eintragen",
+        "recalculate": "Alle Monate neu berechnen"
+      }
+    },
     "portal": {
       "options": {
         "munich": "BRUNATA-METRONA München (nutzerportal.brunata-muenchen.de)",

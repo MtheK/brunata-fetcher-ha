@@ -53,10 +53,12 @@
             "name": "History and statistics",
             "data": {
               "import_history": "Add the whole history to the statistics",
+              "cost_history": "Historical costs",
               "spread_months": "Spread the consumption of a month over its days"
             },
             "data_description": {
               "import_history": "Fills the long-term statistics (energy dashboard) with the months before the setup and assigns new months to the correct month. Turning it off does not delete anything that was already added.",
+              "cost_history": "Requires history import and a static price in the Energy dashboard. \"Add missing and new months\" adds old months at the current price and assigns new ones to the correct month. Costs that are already booked stay, even after a price change. \"Recalculate all months\" overwrites all costs with the current price, even after every price change.",
               "spread_months": "The portal only knows values per month. Off: The consumption of a month is on the last hour of the month. On: It is spread evenly over all days of the month. The values of the days are then calculated, not measured. The totals of the months stay the same. This only affects the added history, not the values of the sensors."
             }
           },
@@ -142,11 +144,13 @@
             "name": "History and statistics",
             "data": {
               "import_history": "Add the whole history to the statistics",
+              "cost_history": "Historical costs",
               "spread_months": "Spread the consumption of a month over its days",
               "rewrite_statistics": "Adjust existing statistics"
             },
             "data_description": {
               "import_history": "Fills the long-term statistics (energy dashboard) with the months before the setup and assigns new months to the correct month. Turning it off does not delete anything that was already added.",
+              "cost_history": "Requires history import and a static price in the Energy dashboard. \"Add missing and new months\" adds old months at the current price and assigns new ones to the correct month. Costs that are already booked stay, even after a price change. \"Recalculate all months\" overwrites all costs with the current price, even after every price change.",
               "spread_months": "The portal only knows values per month. Off: The consumption of a month is on the last hour of the month. On: It is spread evenly over all days of the month. The values of the days are then calculated, not measured. The totals of the months stay the same. This only affects the added history, not the values of the sensors.",
               "rewrite_statistics": "Affects statistics that existed before this integration, e.g. from the add-on. On: They are replaced by the values of the portal, and missing months are added. Off: They stay as they are and no history is added to them. Create a backup first, otherwise the old values are lost."
             }
@@ -174,6 +178,13 @@
     }
   },
   "selector": {
+    "cost_history": {
+      "options": {
+        "off": "Off",
+        "missing": "Add missing and new months",
+        "recalculate": "Recalculate all months"
+      }
+    },
     "portal": {
       "options": {
         "munich": "BRUNATA-METRONA Munich (nutzerportal.brunata-muenchen.de)",

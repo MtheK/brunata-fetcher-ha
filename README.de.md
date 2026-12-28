@@ -218,6 +218,19 @@ Welche Entitäten es gibt, hängt von deinem Konto und deiner Auswahl ab:
   gemessen, und die Monatssummen bleiben gleich. Du kannst jederzeit wechseln.
 - Jahre, die das Portal nicht mehr aufführt, bleiben in der Statistik. Auch *Historie neu
   aufbauen* kann sie wiederherstellen, solange du die Integration nicht entfernst.
+- Bei aktivem Import und einem **festen Preis** im Energie-Dashboard kannst du unter
+  *Historie und Statistik* die Option *Historische Kosten* einstellen:
+  - **Aus** (Standard): Home Assistant bucht die Kosten in dem Monat, in dem das Portal
+    den Verbrauch veröffentlicht.
+  - **Fehlende und neue Monate eintragen**: ergänzt alte Monate zum aktuellen Preis und
+    ordnet neue dem Verbrauchsmonat zu. Schon gebuchte Kosten bleiben, auch nach einer
+    Preisänderung.
+  - **Alle Monate neu berechnen**: überschreibt alle importierten Monate mit dem aktuellen
+    Preis, auch nach jeder Preisänderung.
+
+  Es zählt der Preis am Tag der Veröffentlichung. Trage einen neuen Preis also erst ein,
+  wenn der letzte Monat mit dem alten Preis da ist. Preisentitäten und separate
+  Kostensensoren bleiben unberührt.
 - Die Integration braucht eine Anmeldung pro Abruf und eine für die Einrichtung.
 - Räume und Vergleiche früherer Monate werden nach der Einrichtung im Hintergrund
   gelesen, weil das Portal für jeden Monat eine Anfrage braucht. Das dauert etwa eine
@@ -247,6 +260,12 @@ entities:
 ```
 
 Für die Räume führe alle unter `entities` auf und verwende `chart_type: bar-stack`.
+
+Für die Kosten die Kostensensoren eintragen, die Home Assistant für die Preise im
+Energie-Dashboard anlegt, z. B. `sensor.brudirekt_heizung_cost`. Mit *Fehlende und neue
+Monate eintragen* zeigt die Karte auch die Monate vor der Einrichtung:
+
+<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/costs.de.png" width="500" alt="Kosten je Monat für Heizung, Warmwasser und Kaltwasser">
 
 ### Nachricht aufs Handy
 

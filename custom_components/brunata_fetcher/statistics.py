@@ -50,6 +50,8 @@ from .models import PeriodHistory
 
 _LOGGER = logging.getLogger(__name__)
 _EPSILON = 1e-6
+# End of the key under which ``Booked`` is stored
+BOOKED = "_booked"
 _CONVERTERS: tuple[type[BaseUnitConverter], ...] = (EnergyConverter, VolumeConverter)
 
 
@@ -276,6 +278,351 @@ def _read_before(
     return dt_util.utc_from_timestamp(moment), state, total
 
 
+@dataclass(frozen=True, slots=True)
+class Booked:
+    """What needs no more work in the statistics of a cost sensor.
+
+    ``until`` is the last month that is finished. What Home Assistant has booked
+    after ``since`` belongs to later months. Both are timestamps.
+    """
+
+    until: float
+    since: float
+
+    @classmethod
+    def from_mark(cls, mark: str | None) -> Booked | None:
+        """Restore from storage."""
+        if not mark:
+            return None
+        until, since = mark.split(":")
+        return cls(float(until), float(since))
+
+    def as_mark(self) -> str:
+        """Return what is stored."""
+        return f"{self.until:.0f}:{self.since:.0f}"
+
+
+def _in_meter_at_start(
+    costs: list[dict[str, Any]],
+    last_cost: dict[str, Any],
+    rate: float,
+    meter: tuple[StatisticMetaData, dict[str, Any], list[dict[str, Any]]],
+    unit: str,
+    points: list[Point],
+    created: datetime,
+) -> list[Point]:
+    """Return the history that the meter had when its cost sensor started.
+
+    Home Assistant books every later month itself as soon as it is published, so
+    adding it would count it twice. ``last_cost`` is used without hourly rows.
+    """
+    metadata, last, rows = meter
+    # Rows that were added are at the first point or in the last hour of a day.
+    known = {point.start.timestamp() for point in points}
+    first_cost = next(
+        (
+            row
+            for row in costs
+            if row["start"] not in known
+            and dt_util.as_local(dt_util.utc_from_timestamp(row["start"])).hour != 23
+        ),
+        last_cost,
+    )
+    started = first_cost["start"] - first_cost["start"] % 3600
+    moment = dt_util.utc_from_timestamp(started)
+    state = next((row["state"] for row in rows if row["start"] == started), None)
+    if state is None and (not rows or rows[-1]["start"] < started):
+        # The first hour is not over yet.
+        state, first_cost = last["state"], last_cost
+    # Both have the values at the end of the hour. What is booked by then was
+    # published after the start.
+    booked = first_cost["state"] or 0.0
+    # Older rows may have been rewritten and no longer show the earlier state.
+    if state is not None and moment >= created - timedelta(hours=1):
+        stored_unit = metadata["unit_of_measurement"] or ""
+        shown: float | None = None
+        for point, stored in zip(
+            reversed(points),
+            reversed(_converted(points, unit, stored_unit)),
+            strict=True,
+        ):
+            if not point.reading or point.start > moment:
+                continue
+            if shown is None and _same(stored.state, state):
+                shown = point.total
+            if shown is not None and _same((shown - point.total) * rate, booked):
+                return [item for item in points if item.start <= point.start]
+    # The month before may have been published later, so it is left out.
+    first = dt_util.as_local(moment).replace(day=1, hour=0)
+    first = (first - timedelta(days=1)).replace(day=1)
+    return [point for point in points if point.start < first]
+
+
+def _not_shown(
+    meter: tuple[StatisticMetaData, dict[str, Any], list[dict[str, Any]]],
+    unit: str,
+    points: list[Point],
+    booked: Booked,
+) -> set[float]:
+    """Return the start of new points that the meter has never shown.
+
+    If several months appear at once in a new billing period, the meter goes on
+    with the new reading. The end of the period before is never booked.
+    """
+    metadata, _, rows = meter
+    stored_unit = metadata["unit_of_measurement"] or ""
+    known = {point.start.timestamp() for point in points}
+    shown = [
+        row["state"]
+        for row in rows
+        if row["start"] > booked.since and row["start"] not in known
+    ]
+    period = points[-1].total - points[-1].state
+    missed: set[float] = set()
+    for point, stored in zip(
+        reversed(points), reversed(_converted(points, unit, stored_unit)), strict=True
+    ):
+        start = point.start.timestamp()
+        if point.total > period + _EPSILON:
+            continue
+        if start <= booked.until or (
+            point.reading and any(_same(state, stored.state) for state in shown)
+        ):
+            break
+        missed.add(start)
+    return missed
+
+
+def _new_in_marked_hour(
+    meter: tuple[StatisticMetaData, dict[str, Any], list[dict[str, Any]]],
+    unit: str,
+    points: list[Point],
+    booked: Booked,
+) -> bool:
+    """Return if a new month was published in the hour of the mark.
+
+    The hourly row does not tell what was booked before and after the mark.
+    """
+    metadata, _, rows = meter
+    state = next((row["state"] for row in rows if row["start"] == booked.since), None)
+    if state is None:
+        return False
+    return any(
+        stored.reading
+        and stored.start.timestamp() > booked.until
+        and _same(stored.state, state)
+        for stored in _converted(points, unit, metadata["unit_of_measurement"] or "")
+    )
+
+
+def _place_new_costs(
+    hass: HomeAssistant,
+    metadata: StatisticMetaData,
+    points: list[Point],
+    rows: list[dict[str, Any]],
+    last: dict[str, Any],
+    booked: Booked,
+    missed: set[float],
+) -> Result:
+    """Move what was booked for new months to these months.
+
+    The amounts stay the same, so an earlier price is kept. The current price is
+    only used for months that Home Assistant has missed.
+    """
+    new: list[tuple[Point, float]] = []
+    previous = 0.0
+    for point in points:
+        if point.start.timestamp() > booked.until:
+            new.append((point, point.total - previous))
+        previous = point.total
+    starts = {point.start.timestamp() for point, _ in new}
+
+    # Split the total into what stays and what was booked for the new months.
+    stored: list[tuple[dict[str, Any], float]] = []
+    placed: set[float] = set()
+    kept = before = 0.0
+    for row in rows:
+        if row["sum"] is None:
+            continue
+        change, before = row["sum"] - before, row["sum"]
+        if row["start"] in starts and abs(change) > _EPSILON:
+            # Done by an earlier attempt.
+            placed.add(row["start"])
+            kept += change
+        elif row["start"] <= booked.since:
+            kept += change
+        stored.append((row, kept))
+    live = last["sum"] - kept
+    new = [item for item in new if item[0].start.timestamp() not in placed]
+    starts -= placed
+    expected = sum(amount for _, amount in new)
+    if expected <= _EPSILON:
+        return Result.DONE
+
+    if abs(live) <= _EPSILON:
+        # There was no cost sensor, or Home Assistant was not running.
+        missed = starts
+    shift = sum(amount for point, amount in new if point.start.timestamp() in missed)
+    factor = live / (expected - shift) if expected - shift > _EPSILON else 1.0
+    amounts = [
+        (start, amount if start in missed else amount * factor)
+        for start, amount in ((point.start.timestamp(), item) for point, item in new)
+    ]
+
+    def added(moment: float) -> float:
+        return sum(amount for start, amount in amounts if start <= moment)
+
+    first = new[0][0].start
+    statistics: list[StatisticData] = []
+    for row, kept in stored:
+        wanted = kept + added(row["start"])
+        current = row["sum"] + (shift if row["start"] >= first.timestamp() else 0.0)
+        if abs(wanted - current) > _EPSILON:
+            start = dt_util.utc_from_timestamp(row["start"])
+            statistics.append({"start": start, "state": row["state"], "sum": wanted})
+    existing = [row["start"] for row, _ in stored]
+    for point, _ in new:
+        moment = point.start.timestamp()
+        index = bisect_right(existing, moment)
+        if index and existing[index - 1] == moment:
+            continue
+        kept = stored[index - 1][1] if index else 0.0
+        statistics.append(
+            {"start": point.start, "state": point.state, "sum": kept + added(moment)}
+        )
+    if shift:
+        get_instance(hass).async_adjust_statistics(
+            metadata["statistic_id"],
+            first,
+            shift,
+            metadata["unit_of_measurement"] or "",
+        )
+    async_import_statistics(hass, metadata, statistics)
+    return Result.WRITTEN
+
+
+async def async_add_costs(
+    hass: HomeAssistant,
+    cost_id: str,
+    meter_id: str,
+    unit: str,
+    rate: float,
+    points: list[Point],
+    created: datetime,
+    booked: Booked | None,
+) -> tuple[Result, Booked | None]:
+    """Add costs of missing and new months, keep everything else.
+
+    Return the result and what is finished now.
+    """
+    if not points:
+        return Result.DONE, booked
+    instance = get_instance(hass)
+    # What was handed over before must not be corrected twice.
+    await instance.async_block_till_done()
+    costs = await instance.async_add_executor_job(_read, hass, cost_id)
+    meter = await instance.async_add_executor_job(_read, hass, meter_id)
+    if costs is None or meter is None or not _is_recorded(hass, cost_id, costs[1]):
+        return Result.PENDING, booked
+    metadata, last, rows = costs
+    if metadata["unit_of_measurement"] != hass.config.currency:
+        return Result.INCOMPATIBLE, booked
+
+    def priced(items: list[Point]) -> list[Point]:
+        return [
+            replace(item, state=item.state * rate, total=item.total * rate)
+            for item in items
+        ]
+
+    earlier = _in_meter_at_start(rows, last, rate, meter, unit, points, created)
+    result = _fill_missing_costs(hass, metadata, priced(earlier), rows, last)
+    newest = points[-1].start.timestamp()
+    if result is Result.DONE and booked:
+        missed = _not_shown(meter, unit, points, booked)
+        since = booked.since
+        if _new_in_marked_hour(meter, unit, points, booked):
+            since -= 1
+        result = _place_new_costs(
+            hass,
+            metadata,
+            priced(points),
+            rows,
+            last,
+            replace(booked, since=since),
+            missed,
+        )
+    if result is not Result.DONE:
+        return result, booked
+    if not booked:
+        # What was booked until now stays where it is.
+        return result, Booked(newest, last["start"] - last["start"] % 3600)
+    return result, Booked(max(booked.until, newest), max(booked.since, newest))
+
+
+def _is_recorded(hass: HomeAssistant, entity_id: str, last: dict[str, Any]) -> bool:
+    """Return if the statistics already contain the current state of a sensor."""
+    state = hass.states.get(entity_id)
+    try:
+        current = float(state.state) if state else None
+    except ValueError:
+        return False
+    if current is None or last["state"] is None or last["sum"] is None:
+        return False
+    return abs(last["state"] - current) <= max(_EPSILON, abs(current) * _EPSILON)
+
+
+def _fill_missing_costs(
+    hass: HomeAssistant,
+    metadata: StatisticMetaData,
+    points: list[Point],
+    rows: list[dict[str, Any]],
+    last: dict[str, Any],
+) -> Result:
+    """Add only months without cost records, preserving even zero-cost months."""
+
+    def month(moment: datetime) -> tuple[int, int]:
+        local = dt_util.as_local(moment)
+        return local.year, local.month
+
+    occupied = {
+        month(dt_util.utc_from_timestamp(row["start"])) for row in [*rows, last]
+    }
+    # Each gap adds a constant to later sums, not to later monthly expenses.
+    # Group adjacent missing months so the recorder shifts each gap only once.
+    stored = [row for row in rows if row["sum"] is not None]
+    starts = [row["start"] for row in stored]
+    shifts: dict[int, float] = {}
+    additions: list[StatisticData] = []
+    offset = previous = 0.0
+    for point in points:
+        delta = point.total - previous
+        previous = point.total
+        if month(point.start) in occupied:
+            continue
+        index = bisect_right(starts, point.start.timestamp())
+        base = stored[index - 1]["sum"] if index else 0.0
+        offset += delta
+        shifts[index] = shifts.get(index, 0.0) + delta
+        additions.append(
+            {"start": point.start, "state": point.state, "sum": base + offset}
+        )
+    if not additions:
+        return Result.DONE
+
+    instance = get_instance(hass)
+    for index, amount in shifts.items():
+        if amount:
+            start = starts[index] if index < len(starts) else last["start"]
+            instance.async_adjust_statistics(
+                metadata["statistic_id"],
+                dt_util.utc_from_timestamp(start).replace(minute=0),
+                amount,
+                metadata["unit_of_measurement"] or "",
+            )
+    async_import_statistics(hass, metadata, additions)
+    return Result.WRITTEN
+
+
 async def async_write_history(
     hass: HomeAssistant,
     statistic_id: str,
@@ -284,6 +631,7 @@ async def async_write_history(
     created: datetime,
     *,
     rewrite: bool,
+    cost: bool = False,
 ) -> Result:
     """Bring the statistics of a sensor in line with the known history.
 
@@ -310,7 +658,14 @@ async def async_write_history(
     newest = points[-1]
     if last["state"] is None or last["sum"] is None:
         return Result.PENDING
-    if abs(last["state"] - newest.state) > max(_EPSILON, abs(newest.state) * _EPSILON):
+    # Energy starts counting costs at setup, not at the start of the billing
+    # period, so the state of a cost sensor is not the one of the last point.
+    if cost:
+        if not _is_recorded(hass, statistic_id, last):
+            return Result.PENDING
+    elif abs(last["state"] - newest.state) > max(
+        _EPSILON, abs(newest.state) * _EPSILON
+    ):
         return Result.PENDING
 
     first_known = points[0].start.timestamp()
@@ -324,7 +679,7 @@ async def async_write_history(
     old_until = (created - timedelta(hours=1)).timestamp()
     offset = newest.total - last["sum"]
     corrections: list[StatisticData] = []
-    recorded: dict[float, float | None] = {}
+    recorded: dict[float, float] = {}
     changes_old = False
     for row in rows:
         if row["sum"] is None:
@@ -333,7 +688,7 @@ async def async_write_history(
         is_unknown = row["start"] < first_known
         expected = row["sum"] if is_unknown else total_at(points, start)
         is_old = row["start"] < old_until
-        if not is_old:
+        if not is_old and row["state"] is not None:
             recorded[row["start"]] = row["state"]
         # A constant shift would be harmless, but it is a change, too.
         if is_old and abs(row["sum"] - expected) > _EPSILON:
@@ -365,9 +720,9 @@ async def async_write_history(
         abs(offset) <= _EPSILON
         and not corrections
         and all(
-            (row := stored.get(item["start"].timestamp()))
-            and _same(row["state"], item["state"])
-            and _same(row["sum"], item["sum"])
+            (existing := stored.get(item["start"].timestamp()))
+            and _same(existing["state"], item["state"])
+            and _same(existing["sum"], item["sum"])
             for item in statistics
         )
     ):

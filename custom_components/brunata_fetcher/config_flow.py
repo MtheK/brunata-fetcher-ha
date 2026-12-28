@@ -50,6 +50,7 @@ from .api import (
 from .const import (
     CONF_AVAILABLE_EXTRAS,
     CONF_BASE_URL,
+    CONF_COST_HISTORY,
     CONF_EXTRAS,
     CONF_IMPORT_HISTORY,
     CONF_LIGHT,
@@ -63,6 +64,9 @@ from .const import (
     CONF_STOP_ADDON,
     CONF_TAKE_OVER,
     CONF_UNITS,
+    COST_MISSING,
+    COST_OFF,
+    COST_RECALCULATE,
     DEFAULT_SCAN_INTERVAL_HOURS,
     DEVICE_NAME,
     DOMAIN,
@@ -98,7 +102,12 @@ SECTION_SENSORS = "sensors"
 # The groups in the dialogs. Options are stored without them.
 SECTIONS = {
     SECTION_SENSORS: (CONF_LIGHT, CONF_METERS, CONF_EXTRAS, CONF_LANGUAGE),
-    "history": (CONF_IMPORT_HISTORY, CONF_SPREAD_MONTHS, CONF_REWRITE_STATISTICS),
+    "history": (
+        CONF_IMPORT_HISTORY,
+        CONF_COST_HISTORY,
+        CONF_SPREAD_MONTHS,
+        CONF_REWRITE_STATISTICS,
+    ),
     "updates": (CONF_NOTIFY, CONF_SCAN_INTERVAL_HOURS),
 }
 
@@ -217,6 +226,17 @@ async def _async_data_fields(
             CONF_IMPORT_HISTORY, default=options.get(CONF_IMPORT_HISTORY, True)
         )
     ] = BooleanSelector()
+    schema[
+        vol.Required(
+            CONF_COST_HISTORY, default=options.get(CONF_COST_HISTORY, COST_OFF)
+        )
+    ] = SelectSelector(
+        SelectSelectorConfig(
+            options=[COST_OFF, COST_MISSING, COST_RECALCULATE],
+            translation_key=CONF_COST_HISTORY,
+            mode=SelectSelectorMode.LIST,
+        )
+    )
     schema[
         vol.Required(CONF_SPREAD_MONTHS, default=options.get(CONF_SPREAD_MONTHS, False))
     ] = BooleanSelector()

@@ -26,6 +26,7 @@ from custom_components.brunata_fetcher import config_flow
 from custom_components.brunata_fetcher.const import (
     CONF_AVAILABLE_EXTRAS,
     CONF_BASE_URL,
+    CONF_COST_HISTORY,
     CONF_EXTRAS,
     CONF_IMPORT_HISTORY,
     CONF_LIGHT,
@@ -88,6 +89,7 @@ async def test_full_setup(hass: HomeAssistant, portal: FakePortal) -> None:
         CONF_EXTRAS: ALL_EXTRAS,
         CONF_LANGUAGE: "auto",
         CONF_IMPORT_HISTORY: True,
+        CONF_COST_HISTORY: "off",
         CONF_SPREAD_MONTHS: False,
         CONF_NOTIFY: True,
         CONF_SCAN_INTERVAL_HOURS: 24,
@@ -128,6 +130,7 @@ async def test_full_setup(hass: HomeAssistant, portal: FakePortal) -> None:
         CONF_EXTRAS: ["previous_forecast"],
         CONF_LANGUAGE: "auto",
         CONF_IMPORT_HISTORY: False,
+        CONF_COST_HISTORY: "off",
         CONF_SPREAD_MONTHS: False,
         CONF_NOTIFY: True,
         CONF_SCAN_INTERVAL_HOURS: 12,
@@ -154,7 +157,7 @@ async def test_groups(
     await hass.async_block_till_done()
     options = await hass.config_entries.options.async_init(entry.entry_id)
     sensors = [CONF_LIGHT, CONF_METERS, CONF_EXTRAS, CONF_LANGUAGE]
-    history = [CONF_IMPORT_HISTORY, CONF_SPREAD_MONTHS]
+    history = [CONF_IMPORT_HISTORY, CONF_COST_HISTORY, CONF_SPREAD_MONTHS]
     updates = [CONF_NOTIFY, CONF_SCAN_INTERVAL_HOURS]
     for result, flow, step, statistics in (
         (setup, "config", "data", []),

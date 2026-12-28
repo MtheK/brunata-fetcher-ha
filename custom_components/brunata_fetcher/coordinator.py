@@ -55,7 +55,7 @@ from .const import (
 from .models import BrunataData, MeterData, PeriodHistory, UnitData, last_month
 from .notification import async_notify_new_meters, async_notify_new_months
 from .selection import selected_extras, selected_meters
-from .statistics import Mark
+from .statistics import BOOKED, Mark
 
 if TYPE_CHECKING:
     from .history import HistoryWriter
@@ -552,9 +552,9 @@ class BrunataCoordinator(DataUpdateCoordinator[BrunataData]):
         if not self._reload_history:
             return self.data.statistics
         # Everything has to be compared again. It stays known which statistics
-        # belong to this integration.
+        # belong to this integration, and which costs are finished.
         return {
-            key: mark if mark == Mark.KEPT else Mark.OUTDATED
+            key: mark if mark == Mark.KEPT or key.endswith(BOOKED) else Mark.OUTDATED
             for key, mark in self.data.statistics.items()
         }
 

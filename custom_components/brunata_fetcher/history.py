@@ -6,20 +6,30 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
 import logging
+from math import isfinite
 
+from homeassistant.components.energy import async_get_manager
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfEnergy, UnitOfVolume
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import EnergyConverter, VolumeConverter
+from homeassistant.util.unit_system import METRIC_SYSTEM
 
 from .api import Meter
 from .const import (
+    CONF_COST_HISTORY,
     CONF_IMPORT_HISTORY,
     CONF_METERS,
     CONF_REWRITE_STATISTICS,
     CONF_SPREAD_MONTHS,
     CONF_TOOK_OVER,
+    COST_MISSING,
+    COST_OFF,
+    COST_RECALCULATE,
     DOMAIN,
     ISSUE_STATISTICS_EXIST,
 )
@@ -27,9 +37,12 @@ from .coordinator import BrunataConfigEntry
 from .models import BrunataData, PeriodHistory, UnitData
 from .sensor_units import room_energy_key, unit_of_measurement
 from .statistics import (
+    BOOKED,
+    Booked,
     Mark,
     Point,
     Result,
+    async_add_costs,
     async_write_history,
     async_write_measurements,
     build_points,
@@ -59,6 +72,59 @@ class _Measurement:
 
     unique_id: str
     values: dict[date, float]
+
+
+@dataclass(frozen=True, slots=True)
+class _Cost:
+    """Energy's generated cost sensor and fixed tariff."""
+
+    entity_id: str
+    source: str
+    price: float
+
+    def rate(self, hass: HomeAssistant, meter: str, unit: str) -> float:
+        """Return the price per portal unit, using Energy's default units."""
+        if self.source == "grid":
+            return EnergyConverter.convert(
+                self.price, unit, UnitOfEnergy.KILO_WATT_HOUR
+            )
+        if self.source == "water":
+            target = (
+                UnitOfVolume.CUBIC_METERS
+                if hass.config.units is METRIC_SYSTEM
+                else UnitOfVolume.GALLONS
+            )
+            return VolumeConverter.convert(self.price, unit, target)
+        # Gas is priced per displayed meter unit.
+        state = hass.states.get(meter)
+        displayed = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+        converter = (
+            EnergyConverter if unit in EnergyConverter.VALID_UNITS else VolumeConverter
+        )
+        return converter.convert(self.price, unit, displayed or unit)
+
+
+async def _async_costs(hass: HomeAssistant) -> dict[str, _Cost]:
+    """Look up actual generated entity IDs, including renamed sensors."""
+    sensors = hass.data.get("energy", {}).get("cost_sensors", {})
+    if not sensors or not (preferences := (await async_get_manager(hass)).data):
+        return {}
+    costs = {}
+    for source in preferences["energy_sources"]:
+        if source["type"] not in ("grid", "water", "gas"):
+            continue
+        meter = source.get("stat_energy_from")
+        price = source.get("number_energy_price")
+        if (
+            meter is not None
+            and meter in sensors
+            and price is not None
+            and isfinite(price)
+            and source.get("stat_cost") is None
+            and source.get("entity_energy_price") is None
+        ):
+            costs[meter] = _Cost(sensors[meter], source["type"], price)
+    return costs
 
 
 class HistoryWriter:
@@ -177,6 +243,17 @@ class HistoryWriter:
         changed = False
         kept: list[str] = []
         registry = er.async_get(self._hass)
+        mode = self._entry.options.get(CONF_COST_HISTORY, COST_OFF)
+        costs = (
+            await _async_costs(self._hass)
+            if mode in (COST_MISSING, COST_RECALCULATE)
+            else {}
+        )
+        if mode != COST_MISSING:
+            # Switched on again, it starts with what is booked then.
+            for key in [key for key in data.statistics if key.endswith(BOOKED)]:
+                del data.statistics[key]
+                changed = True
         self.results = {}
         for unit in data.units.values():
             for series in self._series(unit):
@@ -186,12 +263,26 @@ class HistoryWriter:
                 if not entity_id:
                     continue
                 before = data.statistics.get(series.unique_id)
+                result: Result | None
                 if isinstance(series, _Consumption):
+                    points = build_points(
+                        series.history,
+                        dt_util.get_default_time_zone(),
+                        spread=self._entry.options.get(CONF_SPREAD_MONTHS, False),
+                    )
                     result = await self._async_write_consumption(
-                        data, entity_id, series
+                        data, entity_id, series.unique_id, series.unit, points
                     )
                     if result is Result.KEPT:
                         kept.append(entity_id)
+                    elif result in (Result.DONE, Result.WRITTEN) and entity_id in costs:
+                        cost = costs[entity_id]
+                        key = f"{series.unique_id}_cost"
+                        marks = dict(data.statistics)
+                        self.results[key] = await self._async_write_cost(
+                            data, key, cost, entity_id, series.unit, points
+                        )
+                        changed |= data.statistics != marks
                 else:
                     result = await self._async_write_measurement(
                         data, entity_id, series
@@ -204,18 +295,58 @@ class HistoryWriter:
         self._async_report_kept(kept)
         return bool({Result.PENDING, Result.WRITTEN} & set(self.results.values()))
 
+    async def _async_write_cost(
+        self,
+        data: BrunataData,
+        key: str,
+        cost: _Cost,
+        meter: str,
+        unit: str,
+        points: list[Point],
+    ) -> Result:
+        """Price the same monthly or daily increments as the meter."""
+        try:
+            rate = cost.rate(self._hass, meter, unit)
+        except HomeAssistantError, ValueError:
+            return Result.INCOMPATIBLE
+        if self._entry.options[CONF_COST_HISTORY] == COST_MISSING:
+            booked = f"{key}{BOOKED}"
+            result, done = await async_add_costs(
+                self._hass,
+                cost.entity_id,
+                meter,
+                unit,
+                rate,
+                points,
+                self._entry.created_at,
+                Booked.from_mark(data.statistics.get(booked)),
+            )
+            if done:
+                data.statistics[booked] = done.as_mark()
+            return result
+        return await self._async_write_consumption(
+            data,
+            cost.entity_id,
+            key,
+            self._hass.config.currency,
+            [Point(p.start, p.state * rate, p.total * rate, p.reading) for p in points],
+            cost=True,
+        )
+
     async def _async_write_consumption(
-        self, data: BrunataData, entity_id: str, series: _Consumption
+        self,
+        data: BrunataData,
+        entity_id: str,
+        key: str,
+        unit: str,
+        points: list[Point],
+        *,
+        cost: bool = False,
     ) -> Result:
         """Write the history of a sensor that counts."""
-        points: list[Point] = build_points(
-            series.history,
-            dt_util.get_default_time_zone(),
-            spread=self._entry.options.get(CONF_SPREAD_MONTHS, False),
-        )
         rewrite = self._entry.options[CONF_REWRITE_STATISTICS]
-        mark = signature(entity_id, points)
-        known = data.statistics.get(series.unique_id)
+        mark = signature(f"{entity_id}:{unit}" if cost else entity_id, points)
+        known = data.statistics.get(key)
         if known == mark:
             return Result.DONE
         if known == Mark.KEPT and not rewrite:
@@ -223,18 +354,19 @@ class HistoryWriter:
         result = await async_write_history(
             self._hass,
             entity_id,
-            series.unit,
+            unit,
             points,
             self._entry.created_at,
+            cost=cost,
             # Statistics that were written before may always be corrected.
-            rewrite=rewrite or known not in (None, Mark.KEPT),
+            rewrite=rewrite or cost or known not in (None, Mark.KEPT),
         )
         if result is Result.DONE:
-            data.statistics[series.unique_id] = mark
+            data.statistics[key] = mark
         elif result is Result.WRITTEN:
-            data.statistics[series.unique_id] = Mark.OUTDATED
+            data.statistics[key] = Mark.OUTDATED
         elif result is Result.KEPT:
-            data.statistics[series.unique_id] = Mark.KEPT
+            data.statistics[key] = Mark.KEPT
         return result
 
     async def _async_write_measurement(

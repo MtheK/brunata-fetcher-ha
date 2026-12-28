@@ -49,6 +49,25 @@ async def run_timers(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> Non
         await async_wait_recording_done(hass)
 
 
+async def pass_time(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, minutes: int
+) -> None:
+    """Let time pass like in real life.
+
+    There are statistics every five minutes, hourly ones only after a full hour,
+    and the history writer retries in between.
+    """
+    for _ in range(minutes // 5):
+        now = datetime.now(UTC)
+        start = now.replace(minute=now.minute // 5 * 5, second=0, microsecond=0)
+        freezer.move_to(start + timedelta(minutes=5, seconds=10))
+        do_adhoc_statistics(hass, start=start)
+        await async_wait_recording_done(hass)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        await async_wait_recording_done(hass)
+
+
 async def rows(
     hass: HomeAssistant, entity_id: str, period: str = "hour"
 ) -> list[dict[str, float]]:

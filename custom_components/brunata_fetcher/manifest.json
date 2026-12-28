@@ -1,7 +1,7 @@
 {
   "domain": "brunata_fetcher",
   "name": "Brunata Nutzerportal (BRUdirekt)",
-  "after_dependencies": ["hassio", "http", "mqtt", "recorder"],
+  "after_dependencies": ["energy", "hassio", "http", "mqtt", "recorder"],
   "categories": ["energy.meters_monitoring", "water.meters_leak_detection"],
   "codeowners": ["@MtheK"],
   "config_flow": true,
