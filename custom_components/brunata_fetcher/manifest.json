@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/MtheK/brunata-fetcher-ha/issues",
   "loggers": ["custom_components.brunata_fetcher"],
   "requirements": [],
-  "version": "0.2.2"
+  "version": "0.3.0"
 }

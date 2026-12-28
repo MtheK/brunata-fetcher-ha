@@ -291,11 +291,12 @@ class Booked:
 
     @classmethod
     def from_mark(cls, mark: str | None) -> Booked | None:
-        """Restore from storage."""
-        if not mark:
+        """Restore from storage. Version 0.2 may have replaced it by another mark."""
+        until, _, since = (mark or "").partition(":")
+        try:
+            return cls(float(until), float(since))
+        except ValueError:
             return None
-        until, since = mark.split(":")
-        return cls(float(until), float(since))
 
     def as_mark(self) -> str:
         """Return what is stored."""

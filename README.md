@@ -406,6 +406,8 @@ languages.
   in that project was a great help.
 - [@Elenjen](https://github.com/Elenjen) had the idea for the monthly statistics in a
   pull request for the add-on.
+- [@Largelos](https://github.com/Largelos) had the idea for the costs of the history and
+  wrote the first version of it.
 - Two ideas came from other integrations for Munich: adding new rooms automatically from
   [klaffka/brunata-nutzerportal](https://github.com/klaffka/brunata-nutzerportal), and
   keeping months that the portal no longer lists from

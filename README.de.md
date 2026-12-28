@@ -416,6 +416,8 @@ beide Sprachen.
   in jenem Projekt war eine große Hilfe.
 - [@Elenjen](https://github.com/Elenjen) hatte in einem Pull Request für das Add-on die
   Idee zur Monatsstatistik.
+- [@Largelos](https://github.com/Largelos) hatte die Idee zu den Kosten für die Historie
+  und hat die erste Fassung davon geschrieben.
 - Zwei Ideen stammen aus anderen Integrationen für München: neue Räume automatisch
   ergänzen aus
   [klaffka/brunata-nutzerportal](https://github.com/klaffka/brunata-nutzerportal) und

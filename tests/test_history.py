@@ -730,6 +730,31 @@ async def test_costs_in_real_time(
     assert set(entry.runtime_data.history.results.values()) == {"done"}
 
 
+async def test_costs_after_an_older_version(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Version 0.2 replaces the mark if it rebuilds the history."""
+    _use_costs(hass, entry, "missing")
+    await _setup(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    await _finish(hass, freezer)
+    marks = entry.runtime_data.data.statistics
+    booked = [key for key in marks if key.endswith("_booked")]
+    assert booked
+    for key in booked:
+        marks[key] = "outdated"
+    await entry.runtime_data.history.async_run()
+    assert set(entry.runtime_data.history.results.values()) == {"done"}
+    assert "outdated" not in [marks[key] for key in booked]
+    # New months are assigned as before.
+    portal.periods[0] = (date(2026, 1, 1), date(2026, 12, 31))
+    await _publish(hass, entry, freezer, datetime(2027, 1, 6, tzinfo=UTC))
+    assert _without_zeros(await monthly(hass, cost)) == _priced(portal, 0.25)
+
+
 async def test_new_costs_keep_their_price(
     hass: HomeAssistant,
     portal: FakePortal,

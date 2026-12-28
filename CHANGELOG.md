@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- New option *Historical costs* for a static price in the Energy dashboard, off by
+  default. It adds the costs of the months before the setup and assigns the costs of new
+  months to the month of the consumption. Idea and first version by
+  [@Largelos](https://github.com/Largelos)
+- README: example for the costs per month
+
 ## 0.2.2
 
 - The dialogs show an example for each language of the sensors, and the settings say that
