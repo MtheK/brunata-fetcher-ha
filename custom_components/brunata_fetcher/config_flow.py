@@ -12,6 +12,7 @@ from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
     ConfigFlow,
     ConfigFlowResult,
+    ConfigSubentryFlow,
     OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_EMAIL, CONF_LANGUAGE, CONF_PASSWORD, CONF_URL
@@ -57,6 +58,7 @@ from .const import (
     CONF_METERS,
     CONF_NOTIFY,
     CONF_PORTAL,
+    CONF_PRICES,
     CONF_REWRITE_STATISTICS,
     CONF_SAP_CLIENT,
     CONF_SCAN_INTERVAL_HOURS,
@@ -82,13 +84,27 @@ from .const import (
     PORTAL_OTHER,
     PORTALS,
     REPO_URL,
+    WITHOUT_HOT_WATER,
 )
 from .coordinator import BrunataConfigEntry
 from .formats import NO_VALUE, format_date, format_state, format_value
-from .language import LANGUAGE_AUTO, async_dialog_language, async_language_labels
+from .language import (
+    LANGUAGE_AUTO,
+    async_dialog_language,
+    async_language_labels,
+    async_prices_note,
+    async_water_note,
+)
 from .names import extra_label, meter_label
 from .portal_check import PortalCheck, async_check, create_report, issue_url
-from .selection import is_light, selected_extras, selected_meters
+from .price_flow import BrunataPriceFlow
+from .selection import (
+    is_light,
+    selected_consumption,
+    selected_extras,
+    selected_meters,
+)
+from .sensor_units import water_meters
 from .takeover import find_addon_entities
 
 try:
@@ -174,6 +190,12 @@ async def _async_data_fields(
     """Return the fields used by the setup and by the options."""
     language = await async_dialog_language(hass)
     languages = await async_language_labels(hass, language, next(iter(meters), None))
+    offered: dict[str, str] = {}
+    water = water_meters(meters)
+    for key, label in meters.items():
+        offered[key] = label
+        if water and key == water[0]:
+            offered[f"{key}_{WITHOUT_HOT_WATER}"] = label
     schema: dict[Any, Any] = {
         vol.Required(
             CONF_LIGHT, default=options.get(CONF_LIGHT, False)
@@ -181,13 +203,13 @@ async def _async_data_fields(
         vol.Required(
             CONF_METERS,
             default=[
-                key for key in options.get(CONF_METERS, list(meters)) if key in meters
+                key for key in options.get(CONF_METERS, list(offered)) if key in offered
             ],
         ): SelectSelector(
             SelectSelectorConfig(
                 options=[
                     SelectOptionDict(value=key, label=meter_label(language, key, label))
-                    for key, label in meters.items()
+                    for key, label in offered.items()
                 ],
                 multiple=True,
                 mode=SelectSelectorMode.LIST,
@@ -272,7 +294,7 @@ def _available_extras(entry: BrunataConfigEntry, meters: Collection[str]) -> lis
 
 def _selection_error(user_input: dict[str, Any]) -> dict[str, str]:
     """Return an error if there would be no sensor for the consumption."""
-    if selected_meters(user_input):
+    if selected_consumption(user_input):
         return {}
     # Home Assistant only shows errors of a group, not of the fields in it.
     return {
@@ -312,6 +334,14 @@ class BrunataConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(config_entry: BrunataConfigEntry) -> BrunataOptionsFlow:
         """Return the options flow."""
         return BrunataOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: BrunataConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Return the button for the prices, which never creates a subentry."""
+        return {CONF_PRICES: BrunataPriceFlow}
 
     @property
     def _host(self) -> str:
@@ -597,6 +627,12 @@ class BrunataConfigFlow(ConfigFlow, domain=DOMAIN):
                 "end": format_date(language, self._check.periods[0].end),
                 "issue_url": issue_url(self._host, report),
                 "missing": self._missing(language),
+                "water_note": await async_water_note(
+                    self.hass,
+                    language,
+                    needed=water_meters(self._check.meters) is not None,
+                ),
+                "prices_note": await async_prices_note(self.hass, language),
             },
         )
 
@@ -792,9 +828,13 @@ class BrunataOptionsFlow(OptionsFlowWithReload):
             user_input = _without_sections(user_input, entry.options[CONF_EXTRAS])
             errors = _selection_error(user_input)
             if not errors:
-                return self.async_create_entry(
-                    data={CONF_UNITS: entry.options[CONF_UNITS], **_clean(user_input)}
-                )
+                # These are not part of this dialog.
+                kept = {
+                    key: entry.options[key]
+                    for key in (CONF_UNITS, CONF_PRICES)
+                    if key in entry.options
+                }
+                return self.async_create_entry(data={**kept, **_clean(user_input)})
         if not (coordinator := getattr(entry, "runtime_data", None)):
             return self.async_abort(reason="not_loaded")
         meters: dict[str, str] = {}
@@ -813,6 +853,15 @@ class BrunataOptionsFlow(OptionsFlowWithReload):
                 default=options.get(CONF_REWRITE_STATISTICS, False),
             )
         ] = BooleanSelector()
+        language = await async_dialog_language(self.hass)
         return self.async_show_form(
-            step_id="init", data_schema=_in_sections(fields), errors=errors
+            step_id="init",
+            data_schema=_in_sections(fields),
+            errors=errors,
+            description_placeholders={
+                "water_note": await async_water_note(
+                    self.hass, language, needed=water_meters(meters) is not None
+                ),
+                "prices_note": await async_prices_note(self.hass, language),
+            },
         )

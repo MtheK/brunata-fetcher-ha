@@ -31,7 +31,7 @@ Ein anderes Portal, zum Beispiel Köln, Hamburg, Minol oder Brunata Online? Sieh
 
 - Ermittelt, was dein Konto bietet (Zähler, Einheiten, Extras), und lässt dich auswählen
 - Verbrauch im laufenden Abrechnungszeitraum je Zähler, in kWh oder m³ (Warmwasser in
-  beidem)
+  beidem, Kaltwasser [auch ohne Warmwasser](#kaltwasser-enthält-das-warmwasser))
 - Trägt die **gesamte Historie des Portals** in die Langzeitstatistik ein
   (Energie-Dashboard) und ordnet neue Werte dem Monat zu, zu dem sie gehören
 - Optional: letzter Monat, Vorjahr, Prognose, Schätzung für den laufenden Monat,
@@ -194,6 +194,7 @@ Welche Entitäten es gibt, hängt von deinem Konto und deiner Auswahl ab:
 | Entität | Bemerkung |
 |---|---|
 | Heizung, Warmwasser, Kaltwasser | Verbrauch seit Beginn des Abrechnungszeitraums. Geeignet für das Energie-Dashboard |
+| Kaltwasser ohne Warmwasser | Kaltwasser minus Warmwasser (m³), von der Integration berechnet. Nur wenn das Portal beides in m³ hat. Geeignet für das Energie-Dashboard, mit Historie, auch im Light-Modus |
 | … Letzter Monat | Verbrauch des letzten veröffentlichten Monats. Attribut: der Monat |
 | … Vorjahr | Dieselben Monate des vorigen Zeitraums |
 | … Prognose | Schätzung des Portals für den ganzen Zeitraum |
@@ -207,6 +208,19 @@ Welche Entitäten es gibt, hängt von deinem Konto und deiner Auswahl ab:
 | Datenstand | Letzter Tag, den die Daten abdecken |
 | Letzter erfolgreicher Abruf | Diagnose |
 | Jetzt abrufen, Historie neu aufbauen | Schaltflächen. Die zweite liest alle Abrechnungszeiträume neu, z. B. nach einer Korrektur |
+
+### Kaltwasser enthält das Warmwasser
+
+Das Portal zählt Kaltwasser- und Warmwasserzähler zusammen und zeigt die Summe als
+Kaltwasser. Quelle: [FAQ von Brunata](https://www.brunata-metrona.de/bewohner/verbrauch-und-abrechnung/unterjaehrige-verbrauchsinformation-uvi/nutzerhilfe-zur-uvi/faq-rubriken-in-der-uebersicht/), abgerufen am 29.12.2026.
+
+Damit Warmwasser im Energie-Dashboard nicht doppelt zählt, wähle als Wasserquelle eine
+dieser Möglichkeiten:
+
+| Wasserquellen | Ergebnis |
+|---|---|
+| nur **Kaltwasser** | das gesamte Wasser |
+| **Kaltwasser ohne Warmwasser** und **Warmwasser m³** | beides getrennt, mit demselben Preis je m³ |
 
 ## Gut zu wissen
 
@@ -231,6 +245,15 @@ Welche Entitäten es gibt, hängt von deinem Konto und deiner Auswahl ab:
   Es zählt der Preis am Tag der Veröffentlichung. Trage einen neuen Preis also erst ein,
   wenn der letzte Monat mit dem alten Preis da ist. Preisentitäten und separate
   Kostensensoren bleiben unberührt.
+- Für jeden Abrechnungszeitraum kannst du eigene Preise eintragen, auch nachträglich,
+  wenn die Abrechnung da ist: Schaltfläche *Preise eintragen* auf der Seite der
+  Integration. Die Kosten des ganzen Zeitraums werden damit neu berechnet.
+  - Voraussetzung: *Historische Kosten* ist eingeschaltet, und die Zähler haben einen
+    festen Preis im Energie-Dashboard. Der gilt für alle Zeiträume ohne eigenen Preis.
+  - Löschst du einen Preis wieder, bleiben die damit berechneten Kosten stehen. Nur *Alle
+    Monate neu berechnen* ersetzt sie durch den Preis aus dem Energie-Dashboard.
+
+  <img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/prices.de.png" width="420" alt="Formular mit den Preisen je Zähler und Abrechnungszeitraum">
 - Die Integration braucht eine Anmeldung pro Abruf und eine für die Einrichtung.
 - Räume und Vergleiche früherer Monate werden nach der Einrichtung im Hintergrund
   gelesen, weil das Portal für jeden Monat eine Anfrage braucht. Das dauert etwa eine

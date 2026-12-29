@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- New sensor for cold water without hot water, with history, to show both separately in
+  the Energy dashboard. The portal adds the hot water to the cold water, so hot water
+  counts twice if both are water sources. The dialogs and the README now say so. Existing
+  setups: turn the sensor on under *Consumption sensors* in the settings
+- The dialogs show more clearly where to enter the prices of each billing period
+- Prices for each billing period: the button *Enter prices* on the page of the integration
+  opens a form for all periods of the portal. Their costs are calculated again, also when
+  the bill arrives later. Requires *Historical costs* and a static price in the Energy
+  dashboard
+
 ## 0.3.0
 
 - New option *Historical costs* for a static price in the Energy dashboard, off by

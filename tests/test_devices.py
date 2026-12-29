@@ -252,6 +252,7 @@ async def test_button_without_history(
                 "hot_water": "Hot water",
                 "hot_water_m3": "Hot water m³",
                 "cold_water": "Cold water",
+                "cold_water_without_hot_water": "Cold water without hot water",
                 "consumption_xy01": "Consumption XY01",
                 "data_as_of": "Data as of",
                 "last_successful_update": "Last successful update",
@@ -265,6 +266,7 @@ async def test_button_without_history(
                 "warmwasser": "Warmwasser",
                 "warmwasser_m3": "Warmwasser m³",
                 "kaltwasser": "Kaltwasser",
+                "kaltwasser_ohne_warmwasser": "Kaltwasser ohne Warmwasser",
                 "verbrauch_xy01": "Verbrauch XY01",
                 "datenstand": "Datenstand",
                 "letzter_erfolgreicher_abruf": "Letzter erfolgreicher Abruf",
@@ -320,11 +322,12 @@ async def test_light_mode_and_back(
     await hass.async_block_till_done()
     devices, sensors = set(_devices(hass, entry)), _sensors(hass, entry)
     values = {key: hass.states.get(sensors[key]).state for key in sensors}
-    assert (len(devices), len(sensors)) == (6, 38)
+    assert (len(devices), len(sensors)) == (6, 39)
 
     await _setup(hass, entry, **{CONF_LIGHT: True})
     assert set(_devices(hass, entry)) == {UNIT}
-    measured = {"hz01_kwh", "ww01_kwh", "ww01_native", "kw01_native"}
+    water = {"kw01_native", "kw01_native_without_hot_water", "ww01_native"}
+    measured = {"hz01_kwh", "ww01_kwh", *water}
     assert _sensors(hass, entry) == {
         key: sensors[key] for key in (*measured, "data_as_of", "last_success")
     }

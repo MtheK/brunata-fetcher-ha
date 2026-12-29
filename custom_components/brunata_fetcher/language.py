@@ -13,7 +13,7 @@ from homeassistant.helpers.http import current_request
 from homeassistant.helpers.translation import async_get_translations
 
 from .api import Meter
-from .const import DOMAIN
+from .const import COLD_WATER_FAQ_URL, DOMAIN
 from .names import meter_names, supported_language
 
 LANGUAGE_AUTO: Final = "auto"
@@ -72,6 +72,36 @@ async def async_language_labels(
         # Without the flat, which would hide the rest on a phone
         labels[language] += f" ({name.format(flat='', suffix=suffix).strip()})"
     return labels
+
+
+async def _async_note(
+    hass: HomeAssistant, dialog_language: str, name: str, kind: str
+) -> str:
+    """Return a box for the dialogs.
+
+    Translations cannot contain it, because Home Assistant does not allow HTML there.
+    """
+    shown = supported_language(dialog_language)
+    texts = await async_get_translations(hass, shown, "common", {DOMAIN})
+    title, note = (
+        texts[f"component.{DOMAIN}.common.{name}_{part}"] for part in ("title", "note")
+    )
+    return f'<ha-alert alert-type="{kind}" title="{title}">{note}</ha-alert>'
+
+
+async def async_water_note(
+    hass: HomeAssistant, dialog_language: str, *, needed: bool
+) -> str:
+    """Warn if hot water could be counted twice."""
+    if not needed:
+        return ""
+    note = await _async_note(hass, dialog_language, "cold_water", "warning")
+    return note.format(url=COLD_WATER_FAQ_URL)
+
+
+async def async_prices_note(hass: HomeAssistant, dialog_language: str) -> str:
+    """Tell where to enter prices for each billing period."""
+    return await _async_note(hass, dialog_language, "prices", "info")
 
 
 async def async_dialog_language(hass: HomeAssistant) -> str:

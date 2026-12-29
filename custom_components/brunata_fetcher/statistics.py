@@ -18,6 +18,7 @@ over its days instead, the total of the month stays the same.
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
@@ -53,6 +54,8 @@ _EPSILON = 1e-6
 # End of the key under which ``Booked`` is stored
 BOOKED = "_booked"
 _CONVERTERS: tuple[type[BaseUnitConverter], ...] = (EnergyConverter, VolumeConverter)
+# Metadata, the newest short-term row and all hourly rows
+type _Stored = tuple[StatisticMetaData, dict[str, Any], list[dict[str, Any]]]
 
 
 class Result(StrEnum):
@@ -91,6 +94,14 @@ class Point:
     reading: bool = True
 
 
+@dataclass(frozen=True, slots=True)
+class Tariff:
+    """The price that was entered for a billing period, none if it was left empty."""
+
+    start: datetime
+    rate: float | None
+
+
 def _hour(day: date, hour: int, time_zone: tzinfo) -> datetime:
     """Return a local hour in UTC."""
     return datetime.combine(day, time(hour), time_zone).astimezone(UTC)
@@ -125,6 +136,40 @@ def build_points(
     return points
 
 
+def build_tariffs(
+    history: list[PeriodHistory], time_zone: tzinfo, rates: Mapping[date, float]
+) -> list[Tariff]:
+    """Return the prices of all billing periods with data."""
+    return [
+        Tariff(_hour(period.start, 0, time_zone), rates.get(period.start))
+        for period in sorted(history, key=lambda item: item.start)
+        if period.months
+    ]
+
+
+def _period_at(tariffs: list[Tariff], moment: datetime) -> int:
+    """Return the index of the billing period, -1 before the first one."""
+    return bisect_right(tariffs, moment, key=lambda tariff: tariff.start) - 1
+
+
+def price_points(
+    points: list[Point], tariffs: list[Tariff], rate: float
+) -> list[Point]:
+    """Turn consumption into costs.
+
+    ``rate`` is the price of billing periods for which none was entered.
+    """
+    priced: list[Point] = []
+    before = total = 0.0
+    for point in points:
+        entered = tariffs[_period_at(tariffs, point.start)].rate if tariffs else None
+        price = rate if entered is None else entered
+        total += (point.total - before) * price
+        before = point.total
+        priced.append(replace(point, state=point.state * price, total=total))
+    return priced
+
+
 def signature(statistic_id: str, points: list[Point]) -> str:
     """Identify a history that has been written."""
     text = f"{statistic_id}|" + "|".join(
@@ -152,9 +197,7 @@ def _same(stored: float | None, wanted: float | None) -> bool:
     return abs(stored - wanted) <= _EPSILON
 
 
-def _read(
-    hass: HomeAssistant, statistic_id: str
-) -> tuple[StatisticMetaData, dict[str, Any], list[dict[str, Any]]] | None:
+def _read(hass: HomeAssistant, statistic_id: str) -> _Stored | None:
     """Read what the recorder has. Runs in the executor of the recorder."""
     if not (found := get_metadata(hass, statistic_ids={statistic_id})):
         return None
@@ -307,7 +350,7 @@ def _in_meter_at_start(
     costs: list[dict[str, Any]],
     last_cost: dict[str, Any],
     rate: float,
-    meter: tuple[StatisticMetaData, dict[str, Any], list[dict[str, Any]]],
+    meter: _Stored,
     unit: str,
     points: list[Point],
     created: datetime,
@@ -360,7 +403,7 @@ def _in_meter_at_start(
 
 
 def _not_shown(
-    meter: tuple[StatisticMetaData, dict[str, Any], list[dict[str, Any]]],
+    meter: _Stored,
     unit: str,
     points: list[Point],
     booked: Booked,
@@ -395,7 +438,7 @@ def _not_shown(
 
 
 def _new_in_marked_hour(
-    meter: tuple[StatisticMetaData, dict[str, Any], list[dict[str, Any]]],
+    meter: _Stored,
     unit: str,
     points: list[Point],
     booked: Booked,
@@ -509,12 +552,14 @@ async def async_add_costs(
     unit: str,
     rate: float,
     points: list[Point],
+    tariffs: list[Tariff],
     created: datetime,
     booked: Booked | None,
 ) -> tuple[Result, Booked | None]:
     """Add costs of missing and new months, keep everything else.
 
-    Return the result and what is finished now.
+    Billing periods with an entered price are calculated again. Return the result and
+    what is finished now.
     """
     if not points:
         return Result.DONE, booked
@@ -529,14 +574,10 @@ async def async_add_costs(
     if metadata["unit_of_measurement"] != hass.config.currency:
         return Result.INCOMPATIBLE, booked
 
-    def priced(items: list[Point]) -> list[Point]:
-        return [
-            replace(item, state=item.state * rate, total=item.total * rate)
-            for item in items
-        ]
-
     earlier = _in_meter_at_start(rows, last, rate, meter, unit, points, created)
-    result = _fill_missing_costs(hass, metadata, priced(earlier), rows, last)
+    result = _fill_missing_costs(
+        hass, metadata, price_points(earlier, tariffs, rate), rows, last
+    )
     newest = points[-1].start.timestamp()
     if result is Result.DONE and booked:
         missed = _not_shown(meter, unit, points, booked)
@@ -546,7 +587,8 @@ async def async_add_costs(
         result = _place_new_costs(
             hass,
             metadata,
-            priced(points),
+            # Home Assistant has booked them with its own price.
+            price_points(points, [], rate),
             rows,
             last,
             replace(booked, since=since),
@@ -554,10 +596,123 @@ async def async_add_costs(
         )
     if result is not Result.DONE:
         return result, booked
-    if not booked:
+    if booked:
+        booked = Booked(max(booked.until, newest), max(booked.since, newest))
+    else:
         # What was booked until now stays where it is.
-        return result, Booked(newest, last["start"] - last["start"] % 3600)
-    return result, Booked(max(booked.until, newest), max(booked.since, newest))
+        booked = Booked(newest, last["start"] - last["start"] % 3600)
+    if any(tariff.rate is not None for tariff in tariffs):
+        result = await _async_apply_tariffs(
+            hass, cost_id, costs, meter, unit, rate, points, tariffs, created
+        )
+    return result, booked
+
+
+def _booked_for(
+    index: int,
+    start: float,
+    state: float | None,
+    live: bool,
+    readings: list[list[tuple[float, float]]],
+) -> int:
+    """Return the billing period to which costs in an hour belong, -1 if unknown.
+
+    The last month of a period is published in the next one, and Home Assistant books
+    it then. ``state`` is what the meter has shown, ``live`` if its cost sensor went up
+    by these costs. ``readings`` are the times and values of the months in each period.
+    """
+    if dt_util.as_local(dt_util.utc_from_timestamp(start)).hour == 23:
+        # This integration writes costs into the last hour of a day.
+        if live and index and _same(readings[index - 1][-1][1], state):
+            return index - 1
+        return index
+    if start < readings[index][0][0]:
+        # No month of this period was over.
+        return index - 1
+    for period in (index, index - 1):
+        if period >= 0 and any(
+            moment <= start and _same(value, state)
+            for moment, value in readings[period]
+        ):
+            return period
+    return index
+
+
+async def _async_apply_tariffs(
+    hass: HomeAssistant,
+    cost_id: str,
+    costs: _Stored,
+    meter: _Stored,
+    unit: str,
+    rate: float,
+    points: list[Point],
+    tariffs: list[Tariff],
+    created: datetime,
+) -> Result:
+    """Calculate the billing periods with an entered price, keep the other ones.
+
+    What was booked in January for December belongs to the year before. If only one of
+    both has a price, it must neither count twice nor get lost.
+    """
+    metadata, last, rows = costs
+    booked = [row for row in rows if row["sum"] is not None]
+    if abs(last["sum"] - (booked[-1]["sum"] if booked else 0.0)) > _EPSILON:
+        # Something was booked in this hour, which has no row yet.
+        return Result.PENDING
+    readings: list[list[tuple[float, float]]] = [[] for _ in tariffs]
+    stored_unit = meter[0]["unit_of_measurement"] or ""
+    for point, stored in zip(
+        points, _converted(points, unit, stored_unit), strict=True
+    ):
+        if point.reading and point is not points[0]:
+            readings[_period_at(tariffs, point.start)].append(
+                (point.start.timestamp(), stored.state)
+            )
+    shown = {row["start"]: row["state"] for row in meter[2]}
+    since = created.timestamp() - 3600
+
+    amounts: dict[float, float] = {}
+    total = state = 0.0
+    for row in booked:
+        start: float = row["start"]
+        amount, total = row["sum"] - total, row["sum"]
+        increase, state = (row["state"] or 0.0) - state, row["state"] or 0.0
+        index = _period_at(tariffs, dt_util.utc_from_timestamp(start))
+        if not amount or index < 0:
+            continue
+        live = start > since and _same(amount, increase)
+        period = _booked_for(index, start, shown.get(start), live, readings)
+        if period >= 0:
+            if tariffs[period].rate is not None:
+                continue
+            if period != index and tariffs[index].rate is not None:
+                start = readings[period][-1][0]
+        amounts[start] = amounts.get(start, 0.0) + amount
+    states = {row["start"]: row["state"] for row in booked}
+    total = 0.0
+    for point in price_points(points, tariffs, rate):
+        amount, total = point.total - total, point.total
+        if tariffs[_period_at(tariffs, point.start)].rate is not None:
+            amounts[point.start.timestamp()] = amount
+            states.setdefault(point.start.timestamp(), point.state)
+
+    total = 0.0
+    wanted: list[Point] = []
+    for start, amount in sorted(amounts.items()):
+        total += amount
+        wanted.append(
+            Point(dt_util.utc_from_timestamp(start), states.get(start, 0.0), total)
+        )
+    return await async_write_history(
+        hass,
+        cost_id,
+        metadata["unit_of_measurement"] or "",
+        wanted,
+        created,
+        rewrite=True,
+        cost=True,
+        found=costs,
+    )
 
 
 def _is_recorded(hass: HomeAssistant, entity_id: str, last: dict[str, Any]) -> bool:
@@ -633,20 +788,23 @@ async def async_write_history(
     *,
     rewrite: bool,
     cost: bool = False,
+    found: _Stored | None = None,
 ) -> Result:
     """Bring the statistics of a sensor in line with the known history.
 
     ``created`` is when this integration was set up. Older statistics belong to
     something else, e.g. the add-on. They are only changed with ``rewrite``.
     Months before the first point are not known to the portal (anymore). They always
-    stay as they are and the known total continues them.
+    stay as they are and the known total continues them. ``found`` is what was just
+    read, if the points were made from it.
     """
     if not points:
         return Result.DONE
     instance = get_instance(hass)
-    # What was handed over before must not be corrected twice.
-    await instance.async_block_till_done()
-    found = await instance.async_add_executor_job(_read, hass, statistic_id)
+    if found is None:
+        # What was handed over before must not be corrected twice.
+        await instance.async_block_till_done()
+        found = await instance.async_add_executor_job(_read, hass, statistic_id)
     if found is None:
         return Result.PENDING
     metadata, last, rows = found

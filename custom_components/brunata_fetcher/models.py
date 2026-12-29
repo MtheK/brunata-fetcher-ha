@@ -31,6 +31,13 @@ def last_month(months: dict[date, float], start: date) -> float | None:
     return None if before is None else round(months[last] - before, 6)
 
 
+def _difference(value: float | None, part: float | None) -> float | None:
+    """Return the rest without a part, never less than nothing."""
+    if value is None or part is None:
+        return None
+    return max(0.0, round(value - part, 6))
+
+
 @dataclass(slots=True)
 class PeriodHistory:
     """Cumulated month end values of one billing period."""
@@ -187,6 +194,39 @@ class UnitData:
             # of an earlier one. Its value stays until the next update.
             return max(months, default=None)
         return max([value, *months])
+
+    def without_hot_water(self, cold_key: str, hot_key: str) -> MeterData | None:
+        """Return the cold water without the hot water, which the portal adds to it.
+
+        Only months with both values count. A total never drops, even if the portal
+        should assign the hot water to another month.
+        """
+        cold, hot = self.meters.get(cold_key), self.meters.get(hot_key)
+        if not cold or not hot:
+            return None
+        result = MeterData(cold.unit_code, cold.unit_label, None)
+        hot_months = {period.start: period.months for period in hot.history}
+        for period in cold.history:
+            months: dict[date, float] = {}
+            highest = 0.0
+            for day, value in sorted(period.months.items()):
+                hot_value = hot_months.get(period.start, {}).get(day)
+                if hot_value is not None:
+                    highest = max(highest, round(value - hot_value, 6))
+                    months[day] = highest
+            result.history.append(PeriodHistory(period.start, period.end, months))
+            if months:
+                result.value = highest
+                result.as_of = max(months)
+                result.last_month = last_month(months, period.start)
+                result.start = period.start
+        # The history is not read if it is not wanted.
+        if result.as_of or (cold.start, cold.as_of) != (hot.start, hot.as_of):
+            return result
+        result.as_of, result.start = cold.as_of, cold.start
+        result.value = _difference(cold.value, hot.value)
+        result.last_month = _difference(cold.last_month, hot.last_month)
+        return result
 
     def comparison_history(self, meter_key: str) -> dict[date, float]:
         """Return the comparison in percent for each month end."""

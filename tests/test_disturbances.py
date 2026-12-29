@@ -110,7 +110,7 @@ async def test_update(
     portal.requests = 0
     await _update(hass, entry)
     requests, states, data = portal.requests, _states(hass), _data(entry)
-    assert (requests, len(states)) == (17, 37)
+    assert (requests, len(states)) == (17, 38)
     for number in range(requests):
         logins = portal.logins
         portal.requests, portal.disturb = 0, (number, kind)

@@ -74,6 +74,7 @@ async def test_sensors(
         "hot_water": ("950.0", "kWh", "energy", "total_increasing"),
         "hot_water_m3": ("15.83", "m³", "water", "total_increasing"),
         "cold_water": ("33.4", "m³", "water", "total_increasing"),
+        "cold_water_without_hot_water": ("17.57", "m³", "water", "total_increasing"),
         "cold_water_last_month": ("2.8", "m³", "water", None),
         "cold_water_property_average": ("33.37", "m³/Nutzeinheit", None, None),
         "cold_water_compared_to_property_last_month": (
@@ -105,8 +106,8 @@ async def test_sensors(
     # The portal has no national average for volumes.
     assert not hass.states.get("sensor.brudirekt_cold_water_national_average")
     # 4 meters with 7 sensors, 2 national averages, 1 adjusted meter,
-    # 1 month alone, 2 about the data
-    assert len(hass.states.async_all("sensor")) == 34
+    # 1 month alone, 1 without hot water, 2 about the data
+    assert len(hass.states.async_all("sensor")) == 35
     assert portal.logins == 1
 
 

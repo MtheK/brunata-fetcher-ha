@@ -1,4 +1,10 @@
 {
+  "common": {
+    "cold_water_title": "Cold water includes the hot water",
+    "cold_water_note": "The portal adds up the cold and hot water meters. So that hot water does not count twice in the Energy dashboard, choose as water source either only **cold water**, or **cold water without hot water** together with **hot water** (m³). The integration calculates “cold water without hot water”. Source: [Brunata's FAQ]({url}) (in German)",
+    "prices_title": "Own prices for each billing period",
+    "prices_note": "You can enter the prices from your bills for each period: with the button **Enter prices** on the page of the integration. *Historical costs* must be turned on for this."
+  },
   "config": {
     "step": {
       "user": {
@@ -32,7 +38,7 @@
       },
       "data": {
         "title": "Data found",
-        "description": "Newest values in the portal:\n\n{values}\n\nBilling periods: {periods} ({start} to {end})\n\nIs something missing or wrong? [Report a problem]({issue_url}). The report is prefilled, contains no personal data, and is only sent if you submit it on GitHub.",
+        "description": "Newest values in the portal:\n\n{values}\n\nBilling periods: {periods} ({start} to {end})\n\nIs something missing or wrong? [Report a problem]({issue_url}). The report is prefilled, contains no personal data, and is only sent if you submit it on GitHub.\n\n{water_note}",
         "sections": {
           "sensors": {
             "name": "Sensors",
@@ -58,7 +64,7 @@
             },
             "data_description": {
               "import_history": "Fills the long-term statistics (energy dashboard) with the months before the setup and assigns new months to the correct month. Turning it off does not delete anything that was already added.",
-              "cost_history": "Requires history import and a static price in the Energy dashboard. \"Add missing and new months\" adds old months at the current price and assigns new ones to the correct month. Costs that are already booked stay, even after a price change. \"Recalculate all months\" overwrites all costs with the current price, even after every price change.",
+              "cost_history": "Requires history import and a static price in the Energy dashboard. \"Add missing and new months\" adds old months at the current price and assigns new ones to the correct month. Costs that are already booked stay, even after a price change. \"Recalculate all months\" overwrites all costs with the current price, even after every price change.\n\n{prices_note}",
               "spread_months": "The portal only knows values per month. Off: The consumption of a month is on the last hour of the month. On: It is spread evenly over all days of the month. The values of the days are then calculated, not measured. The totals of the months stay the same. This only affects the added history, not the values of the sensors."
             }
           },
@@ -124,6 +130,7 @@
     "step": {
       "init": {
         "title": "Settings",
+        "description": "{water_note}",
         "sections": {
           "sensors": {
             "name": "Sensors",
@@ -150,7 +157,7 @@
             },
             "data_description": {
               "import_history": "Fills the long-term statistics (energy dashboard) with the months before the setup and assigns new months to the correct month. Turning it off does not delete anything that was already added.",
-              "cost_history": "Requires history import and a static price in the Energy dashboard. \"Add missing and new months\" adds old months at the current price and assigns new ones to the correct month. Costs that are already booked stay, even after a price change. \"Recalculate all months\" overwrites all costs with the current price, even after every price change.",
+              "cost_history": "Requires history import and a static price in the Energy dashboard. \"Add missing and new months\" adds old months at the current price and assigns new ones to the correct month. Costs that are already booked stay, even after a price change. \"Recalculate all months\" overwrites all costs with the current price, even after every price change.\n\n{prices_note}",
               "spread_months": "The portal only knows values per month. Off: The consumption of a month is on the last hour of the month. On: It is spread evenly over all days of the month. The values of the days are then calculated, not measured. The totals of the months stay the same. This only affects the added history, not the values of the sensors.",
               "rewrite_statistics": "Affects statistics that existed before this integration, e.g. from the add-on. On: They are replaced by the values of the portal, and missing months are added. Off: They stay as they are and no history is added to them. Create a backup first, otherwise the old values are lost."
             }
@@ -175,6 +182,27 @@
     },
     "abort": {
       "not_loaded": "The integration must be running to change its settings."
+    }
+  },
+  "config_subentries": {
+    "prices": {
+      "entry_type": "Prices",
+      "initiate_flow": {
+        "user": "Enter prices"
+      },
+      "step": {
+        "user": {
+          "title": "Enter prices",
+          "description": "Enter the prices from your bills. The costs of the whole period are calculated again with them, even if others are already booked.\n\nWithout an entry, the price in the Energy dashboard applies.\n\n{water_note}",
+          "submit": "Save"
+        }
+      },
+      "abort": {
+        "saved": "The prices are saved. The costs in the Energy dashboard are being calculated again. This can take a few minutes.",
+        "not_loaded": "The integration must be running to enter prices.",
+        "costs_off": "The costs are turned off. First open the settings of the integration and turn on the import of the history and \"Historical costs\" under \"History and statistics\".",
+        "no_static_price": "First enter a static price for your meters in the settings of the Energy dashboard. Home Assistant only calculates costs with it. A price from an entity does not work."
+      }
     }
   },
   "selector": {
@@ -400,6 +428,12 @@
             "name": "Unit in the portal"
           }
         }
+      },
+      "without_hot_water": {
+        "name": "Without hot water"
+      },
+      "cold_water_without_hot_water": {
+        "name": "Cold water without hot water"
       }
     },
     "button": {

@@ -24,6 +24,7 @@ import pytest
 
 from custom_components.brunata_fetcher import config_flow
 from custom_components.brunata_fetcher.const import (
+    COLD_WATER_FAQ_URL,
     CONF_AVAILABLE_EXTRAS,
     CONF_BASE_URL,
     CONF_COST_HISTORY,
@@ -49,6 +50,7 @@ from .common import MockConfigEntry
 from .conftest import ALL_EXTRAS, ALL_METERS, defaults, in_sections
 from .fake_portal import EMAIL, PASSWORD, SECOND_UNIT, UNIT, USER_ID, FakePortal
 
+WITHOUT_HOT_WATER_KEY = "kw01_native_without_hot_water"
 CREDENTIALS = {CONF_EMAIL: f" {EMAIL} ", CONF_PASSWORD: PASSWORD}
 
 
@@ -361,6 +363,7 @@ async def test_light_mode(hass: HomeAssistant, portal: FakePortal) -> None:
         "sensor.brudirekt_hot_water",
         "sensor.brudirekt_hot_water_m3",
         "sensor.brudirekt_cold_water",
+        "sensor.brudirekt_cold_water_without_hot_water",
         "sensor.brudirekt_data_as_of",
         "sensor.brudirekt_last_successful_update",
     }
@@ -788,6 +791,160 @@ async def test_option_enabled_later(
     )
     await hass.async_block_till_done()
     assert portal.logins == 2
+
+
+def _water_note(result: dict[str, Any]) -> str:
+    """Return the box about the hot water in the cold water."""
+    return result["description_placeholders"]["water_note"]
+
+
+@pytest.mark.parametrize(
+    ("language", "title", "choice"),
+    [
+        ("de", "Kaltwasser enthält auch das Warmwasser", "ohne Warmwasser"),
+        ("en", "Cold water includes the hot water", "without hot water"),
+    ],
+)
+async def test_water_note(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    language: str,
+    title: str,
+    choice: str,
+) -> None:
+    """Both dialogs warn that hot water could count twice and tell the source."""
+    hass.config.language = language
+    hass.config_entries.async_update_entry(entry, unique_id="host_other")
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    setup = await _configure(hass, await _to_account(hass), CREDENTIALS)
+    options = await hass.config_entries.options.async_init(entry.entry_id)
+    for result, flow, step in ((setup, "config", "data"), (options, "options", "init")):
+        note = _water_note(result)
+        assert note.startswith(f'<ha-alert alert-type="warning" title="{title}">')
+        assert note.endswith("</ha-alert>")
+        assert choice in note
+        assert f"]({COLD_WATER_FAQ_URL})" in note
+        path = Path(config_flow.__file__).parent / f"translations/{language}.json"
+        texts = json.loads(path.read_text(encoding="utf-8"))
+        assert "{water_note}" in texts[flow]["step"][step]["description"]
+        assert defaults(result)[CONF_METERS] == ALL_METERS
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+async def test_prices_note(
+    hass: HomeAssistant, portal: FakePortal, entry: MockConfigEntry, language: str
+) -> None:
+    """Both dialogs tell at the historical costs where prices can be entered."""
+    hass.config.language = language
+    hass.config_entries.async_update_entry(entry, unique_id="host_other")
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    path = Path(config_flow.__file__).parent / f"translations/{language}.json"
+    texts = json.loads(path.read_text(encoding="utf-8"))
+    button = texts["config_subentries"]["prices"]["initiate_flow"]["user"]
+    setup = await _configure(hass, await _to_account(hass), CREDENTIALS)
+    options = await hass.config_entries.options.async_init(entry.entry_id)
+    for result, flow, step in ((setup, "config", "data"), (options, "options", "init")):
+        note = result["description_placeholders"]["prices_note"]
+        assert note.startswith('<ha-alert alert-type="info" title="')
+        assert note.endswith("</ha-alert>")
+        assert f"**{button}**" in note
+        history = texts[flow]["step"][step]["sections"]["history"]
+        assert history["data"]["cost_history"] in note
+        assert "{prices_note}" in history["data_description"]["cost_history"]
+
+
+@pytest.mark.parametrize(
+    "offered",
+    [
+        [("KW01", "MTQ", "m³")],
+        [("KW01", "MTQ", "m³"), ("WW01", "KWH", "kWh")],
+        [("WW01", "KWH", "kWh"), ("WW01", "MTQ", "m³")],
+        # It is not known which ones belong together.
+        [("KW01", "MTQ", "m³"), ("WW01", "MTQ", "m³"), ("WW02", "MTQ", "m³")],
+    ],
+    ids=["cold water", "hot water in kWh", "hot water", "several meters"],
+)
+async def test_hot_water_not_separable(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    offered: list[tuple[str, str, str]],
+) -> None:
+    """Without exactly one value of each kind there is nothing to calculate."""
+    portal.offered = offered
+    portal.series[("WW02", False)] = portal.series[("WW01", False)]
+    hass.config_entries.async_update_entry(entry, unique_id="host_other")
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    setup = await _configure(hass, await _to_account(hass), CREDENTIALS)
+    options = await hass.config_entries.options.async_init(entry.entry_id)
+    for result in (setup, options):
+        assert _water_note(result) == ""
+        assert WITHOUT_HOT_WATER_KEY not in defaults(result)[CONF_METERS]
+    assert not hass.states.get("sensor.brudirekt_cold_water_without_hot_water")
+
+
+@pytest.mark.parametrize("light", [False, True])
+async def test_without_hot_water_enabled_later(
+    hass: HomeAssistant, portal: FakePortal, entry: MockConfigEntry, light: bool
+) -> None:
+    """The sensor is offered after an update and needs no new data."""
+    old = [key for key in ALL_METERS if key != WITHOUT_HOT_WATER_KEY]
+    if light:
+        old.remove("hz01_kwh_adjusted")
+    options = {**entry.options, CONF_METERS: old, CONF_LIGHT: light}
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = "sensor.brudirekt_cold_water_without_hot_water"
+
+    async def select(meters: list[str]) -> list[str]:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        before: list[str] = defaults(result)[CONF_METERS]
+        data = {
+            CONF_LIGHT: light,
+            CONF_METERS: meters,
+            CONF_IMPORT_HISTORY: True,
+            CONF_SCAN_INTERVAL_HOURS: 24,
+            CONF_REWRITE_STATISTICS: False,
+        }
+        if not light:
+            data[CONF_EXTRAS] = ALL_EXTRAS
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], in_sections(data)
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+        return before
+
+    def value() -> float:
+        return float(hass.states.get(entity_id).state)
+
+    assert not hass.states.get(entity_id)
+    calls = portal.calls.copy()
+    assert await select([*old, WITHOUT_HOT_WATER_KEY]) == old
+    assert value() == pytest.approx(17.57)
+    assert (portal.logins, portal.calls) == (1, calls)
+
+    # It does not need the sensors it is calculated from.
+    await select([WITHOUT_HOT_WATER_KEY, "ww01_native"])
+    assert value() == pytest.approx(17.57)
+    assert not hass.states.get("sensor.brudirekt_cold_water")
+    assert hass.states.get("sensor.brudirekt_hot_water_m3")
+    await select([WITHOUT_HOT_WATER_KEY])
+    assert value() == pytest.approx(17.57)
+    assert not hass.states.get("sensor.brudirekt_hot_water_m3")
+    await entry.runtime_data.async_refresh()
+    assert value() == pytest.approx(17.57)
+    # Selected when the stored data does not have both meters
+    await select(["hz01_kwh"])
+    await entry.runtime_data.async_refresh()
+    assert not hass.states.get(entity_id)
+    await select(["hz01_kwh", WITHOUT_HOT_WATER_KEY])
+    assert value() == pytest.approx(17.57)
 
 
 async def test_update_from_first_version(

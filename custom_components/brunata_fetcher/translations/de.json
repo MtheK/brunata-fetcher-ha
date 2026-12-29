@@ -1,4 +1,10 @@
 {
+  "common": {
+    "cold_water_title": "Kaltwasser enthält auch das Warmwasser",
+    "cold_water_note": "Das Portal zählt Kaltwasser- und Warmwasserzähler zusammen. Damit Warmwasser im Energie-Dashboard nicht doppelt zählt, wähle dort als Wasserquelle entweder nur **Kaltwasser** oder **Kaltwasser ohne Warmwasser** und **Warmwasser** (m³) zusammen. „Kaltwasser ohne Warmwasser“ berechnet die Integration. Quelle: [FAQ von Brunata]({url})",
+    "prices_title": "Eigene Preise je Abrechnungszeitraum",
+    "prices_note": "Die Preise aus deinen Abrechnungen kannst du für jeden Zeitraum einzeln eingeben: mit dem Knopf **Preise eintragen** auf der Seite der Integration. Dafür muss „Historische Kosten“ eingeschaltet sein."
+  },
   "config": {
     "step": {
       "user": {
@@ -32,7 +38,7 @@
       },
       "data": {
         "title": "Gefundene Daten",
-        "description": "Neueste Werte im Portal:\n\n{values}\n\nAbrechnungszeiträume: {periods} ({start} bis {end})\n\nFehlt etwas oder stimmt etwas nicht? [Problem melden]({issue_url}). Der Bericht ist schon ausgefüllt, enthält keine persönlichen Daten und wird erst gesendet, wenn du ihn auf GitHub absendest.",
+        "description": "Neueste Werte im Portal:\n\n{values}\n\nAbrechnungszeiträume: {periods} ({start} bis {end})\n\nFehlt etwas oder stimmt etwas nicht? [Problem melden]({issue_url}). Der Bericht ist schon ausgefüllt, enthält keine persönlichen Daten und wird erst gesendet, wenn du ihn auf GitHub absendest.\n\n{water_note}",
         "sections": {
           "sensors": {
             "name": "Sensoren",
@@ -58,7 +64,7 @@
             },
             "data_description": {
               "import_history": "Füllt die Langzeitstatistik (Energie-Dashboard) mit den Monaten vor der Einrichtung und ordnet neue Monate dem richtigen Monat zu. Ausschalten löscht nichts, was schon eingetragen ist.",
-              "cost_history": "Erfordert den Import der Historie und einen festen Preis im Energie-Dashboard. „Fehlende und neue Monate“ ergänzt alte Monate zum aktuellen Preis und ordnet neue dem richtigen Monat zu. Schon gebuchte Kosten bleiben, auch nach einer Preisänderung. „Alle Monate neu berechnen“ überschreibt alle Kosten mit dem aktuellen Preis, auch nach jeder Preisänderung.",
+              "cost_history": "Erfordert den Import der Historie und einen festen Preis im Energie-Dashboard. „Fehlende und neue Monate“ ergänzt alte Monate zum aktuellen Preis und ordnet neue dem richtigen Monat zu. Schon gebuchte Kosten bleiben, auch nach einer Preisänderung. „Alle Monate neu berechnen“ überschreibt alle Kosten mit dem aktuellen Preis, auch nach jeder Preisänderung.\n\n{prices_note}",
               "spread_months": "Das Portal kennt nur Monatswerte. Aus: Der Verbrauch eines Monats steht in der letzten Stunde des Monats. An: Er wird gleichmäßig auf alle Tage des Monats verteilt. Die Tageswerte sind dann berechnet, nicht gemessen. Die Monatssummen bleiben gleich. Betrifft nur die eingetragene Historie, nicht die Werte der Sensoren."
             }
           },
@@ -124,6 +130,7 @@
     "step": {
       "init": {
         "title": "Einstellungen",
+        "description": "{water_note}",
         "sections": {
           "sensors": {
             "name": "Sensoren",
@@ -150,7 +157,7 @@
             },
             "data_description": {
               "import_history": "Füllt die Langzeitstatistik (Energie-Dashboard) mit den Monaten vor der Einrichtung und ordnet neue Monate dem richtigen Monat zu. Ausschalten löscht nichts, was schon eingetragen ist.",
-              "cost_history": "Erfordert den Import der Historie und einen festen Preis im Energie-Dashboard. „Fehlende und neue Monate“ ergänzt alte Monate zum aktuellen Preis und ordnet neue dem richtigen Monat zu. Schon gebuchte Kosten bleiben, auch nach einer Preisänderung. „Alle Monate neu berechnen“ überschreibt alle Kosten mit dem aktuellen Preis, auch nach jeder Preisänderung.",
+              "cost_history": "Erfordert den Import der Historie und einen festen Preis im Energie-Dashboard. „Fehlende und neue Monate“ ergänzt alte Monate zum aktuellen Preis und ordnet neue dem richtigen Monat zu. Schon gebuchte Kosten bleiben, auch nach einer Preisänderung. „Alle Monate neu berechnen“ überschreibt alle Kosten mit dem aktuellen Preis, auch nach jeder Preisänderung.\n\n{prices_note}",
               "spread_months": "Das Portal kennt nur Monatswerte. Aus: Der Verbrauch eines Monats steht in der letzten Stunde des Monats. An: Er wird gleichmäßig auf alle Tage des Monats verteilt. Die Tageswerte sind dann berechnet, nicht gemessen. Die Monatssummen bleiben gleich. Betrifft nur die eingetragene Historie, nicht die Werte der Sensoren.",
               "rewrite_statistics": "Betrifft Statistiken, die es vor dieser Integration schon gab, z. B. vom Add-on. An: Sie werden durch die Werte aus dem Portal ersetzt und um fehlende Monate ergänzt. Aus: Sie bleiben, wie sie sind, und bekommen keine Historie. Lege vorher ein Backup an, die alten Werte sind sonst verloren."
             }
@@ -175,6 +182,27 @@
     },
     "abort": {
       "not_loaded": "Die Integration muss laufen, damit du ihre Einstellungen ändern kannst."
+    }
+  },
+  "config_subentries": {
+    "prices": {
+      "entry_type": "Preise",
+      "initiate_flow": {
+        "user": "Preise eintragen"
+      },
+      "step": {
+        "user": {
+          "title": "Preise eintragen",
+          "description": "Trage die Preise aus deinen Abrechnungen ein. Die Kosten des ganzen Zeitraums werden damit neu berechnet, auch wenn schon andere gebucht sind.\n\nOhne Eintrag gilt der Preis aus dem Energie-Dashboard.\n\n{water_note}",
+          "submit": "Speichern"
+        }
+      },
+      "abort": {
+        "saved": "Die Preise sind gespeichert. Die Kosten im Energie-Dashboard werden jetzt neu berechnet. Das kann ein paar Minuten dauern.",
+        "not_loaded": "Die Integration muss laufen, damit du Preise eintragen kannst.",
+        "costs_off": "Die Kosten sind ausgeschaltet. Öffne zuerst die Einstellungen der Integration und schalte unter „Historie und Statistik“ den Import der Historie und „Historische Kosten“ ein.",
+        "no_static_price": "Trage zuerst in den Einstellungen des Energie-Dashboards bei deinen Zählern einen festen Preis ein. Erst dann berechnet Home Assistant Kosten. Ein Preis aus einer Entität geht nicht."
+      }
     }
   },
   "selector": {
@@ -400,6 +428,12 @@
             "name": "Einheit im Portal"
           }
         }
+      },
+      "without_hot_water": {
+        "name": "Ohne Warmwasser"
+      },
+      "cold_water_without_hot_water": {
+        "name": "Kaltwasser ohne Warmwasser"
       }
     },
     "button": {

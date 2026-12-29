@@ -7,12 +7,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 
 from .api import Meter
-from .const import CONF_METERS, CONF_NOTIFY, DOMAIN
+from .const import CONF_METERS, CONF_NOTIFY, DOMAIN, WITHOUT_HOT_WATER
 from .formats import format_value
 from .language import names_language
 from .models import BrunataData, UnitData
 from .names import flat_name, meter_label, supported_language
-from .selection import is_light, selected_meters
+from .selection import is_light, selected_consumption, separated_water
 
 _TITLES = {
     "de": "{name}: neue Werte für {month}",
@@ -63,12 +63,17 @@ def async_notify_new_months(
         before = old.units.get(unit_id)
         if not before or not _has_new_month(before, unit):
             continue
+        meters = dict(unit.meters)
+        if (water := separated_water(entry.options, unit.available)) and (
+            difference := unit.without_hot_water(*water)
+        ):
+            meters[f"{water[0]}_{WITHOUT_HOT_WATER}"] = difference
         # Meters may be published on different days. The others are added later.
         lines = [
             f"- {meter_label(language, key, meter.unit_label)}: "
             f"**{format_value(language, meter.last_month, meter.unit_label)}**"
-            for key in selected_meters(entry.options)
-            if (meter := unit.meters.get(key))
+            for key in selected_consumption(entry.options)
+            if (meter := meters.get(key))
             and meter.as_of == unit.as_of
             and meter.last_month is not None
         ]

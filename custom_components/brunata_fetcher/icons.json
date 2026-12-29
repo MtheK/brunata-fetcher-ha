@@ -84,6 +84,12 @@
       },
       "room_adjusted": {
         "default": "mdi:weather-partly-snowy"
+      },
+      "without_hot_water": {
+        "default": "mdi:water-minus"
+      },
+      "cold_water_without_hot_water": {
+        "default": "mdi:water-minus"
       }
     },
     "button": {

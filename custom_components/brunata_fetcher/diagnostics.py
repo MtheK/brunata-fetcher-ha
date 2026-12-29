@@ -8,7 +8,13 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_BASE_URL, CONF_SAP_CLIENT, CONF_TOOK_OVER, CONF_UNITS
+from .const import (
+    CONF_BASE_URL,
+    CONF_PRICES,
+    CONF_SAP_CLIENT,
+    CONF_TOOK_OVER,
+    CONF_UNITS,
+)
 from .coordinator import BrunataConfigEntry
 
 
@@ -26,7 +32,8 @@ async def async_get_config_entry_diagnostics(
             "sap_client": entry.data[CONF_SAP_CLIENT],
         },
         "options": {
-            key: len(value) if key == CONF_UNITS else value
+            # Both contain the numbers of the flats.
+            key: len(value) if key in (CONF_UNITS, CONF_PRICES) else value
             for key, value in entry.options.items()
         },
         "took_over_addon": entry.data.get(CONF_TOOK_OVER, False),

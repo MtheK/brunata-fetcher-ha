@@ -8,6 +8,12 @@ DOMAIN: Final = "brunata_fetcher"
 MANUFACTURER: Final = "BRUNATA-METRONA"
 DEVICE_NAME: Final = "BRUdirekt"
 REPO_URL: Final = "https://github.com/MtheK/brunata-fetcher-ha"
+# Says that the portal adds the hot water to the cold water
+COLD_WATER_FAQ_URL: Final = (
+    "https://www.brunata-metrona.de/bewohner/verbrauch-und-abrechnung/"
+    "unterjaehrige-verbrauchsinformation-uvi/nutzerhilfe-zur-uvi/"
+    "faq-rubriken-in-der-uebersicht/"
+)
 
 # Portals that are known to work. Anything else goes through "other portal".
 PORTALS: Final[dict[str, str]] = {
@@ -26,6 +32,8 @@ CONF_SAP_CLIENT: Final = "sap_client"
 CONF_UNITS: Final = "units"
 CONF_LIGHT: Final = "light"
 CONF_METERS: Final = "meters"
+# Added to the key of the cold water for a sensor that is calculated
+WITHOUT_HOT_WATER: Final = "without_hot_water"
 CONF_EXTRAS: Final = "extras"
 CONF_AVAILABLE_EXTRAS: Final = "available_extras"
 CONF_SCAN_INTERVAL_HOURS: Final = "scan_interval_hours"
@@ -34,6 +42,8 @@ CONF_COST_HISTORY: Final = "cost_history"
 COST_OFF: Final = "off"
 COST_MISSING: Final = "missing"
 COST_RECALCULATE: Final = "recalculate"
+# Unique id of a sensor -> first day of a billing period -> price
+CONF_PRICES: Final = "prices"
 CONF_REWRITE_STATISTICS: Final = "rewrite_statistics"
 CONF_SPREAD_MONTHS: Final = "spread_months"
 CONF_NOTIFY: Final = "notify"

@@ -41,6 +41,14 @@ def format_date(language: str, day: date) -> str:
     return f"{day:%d.%m.%Y}" if supported_language(language) == "de" else f"{day}"
 
 
+def format_period(language: str, start: date, end: date | None) -> str:
+    """Return a billing period, without an end if it is still running."""
+    if end:
+        return f"{format_date(language, start)} – {format_date(language, end)}"
+    since = "Ab" if supported_language(language) == "de" else "From"
+    return f"{since} {format_date(language, start)}"
+
+
 def format_state(language: str, state: State | None) -> str:
     """Return the state of an entity from another integration."""
     if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):

@@ -369,7 +369,7 @@ class FakePortal:
     ) -> list[dict[str, Any]]:
         _, code, label = self.series[key]
         rows = []
-        if key[0] in self.delayed:
+        if key[0] in self.delayed and start == self.periods[0][0]:
             end = end.replace(day=1) - timedelta(days=1)
         actual = previous = forecast = 0.0
         has_previous = any(first.year == start.year - 1 for first, _ in self.periods)

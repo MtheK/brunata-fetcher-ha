@@ -23,7 +23,7 @@ from .api import Meter
 from .const import (
     CONF_COST_HISTORY,
     CONF_IMPORT_HISTORY,
-    CONF_METERS,
+    CONF_PRICES,
     CONF_REWRITE_STATISTICS,
     CONF_SPREAD_MONTHS,
     CONF_TOOK_OVER,
@@ -32,21 +32,26 @@ from .const import (
     COST_RECALCULATE,
     DOMAIN,
     ISSUE_STATISTICS_EXIST,
+    WITHOUT_HOT_WATER,
 )
 from .coordinator import BrunataConfigEntry
 from .models import BrunataData, PeriodHistory, UnitData
-from .sensor_units import room_energy_key, unit_of_measurement
+from .selection import selected_meters
+from .sensor_units import room_energy_key, unit_of_measurement, water_meters
 from .statistics import (
     BOOKED,
     Booked,
     Mark,
     Point,
     Result,
+    Tariff,
     async_add_costs,
     async_write_history,
     async_write_measurements,
     build_points,
+    build_tariffs,
     measurement_signature,
+    price_points,
     signature,
 )
 
@@ -82,26 +87,39 @@ class _Cost:
     source: str
     price: float
 
-    def rate(self, hass: HomeAssistant, meter: str, unit: str) -> float:
-        """Return the price per portal unit, using Energy's default units."""
+    def priced_unit(self, hass: HomeAssistant, meter: str, unit: str) -> str:
+        """Return the unit that has this price, which is Energy's default unit."""
         if self.source == "grid":
-            return EnergyConverter.convert(
-                self.price, unit, UnitOfEnergy.KILO_WATT_HOUR
-            )
+            return UnitOfEnergy.KILO_WATT_HOUR
         if self.source == "water":
-            target = (
+            return (
                 UnitOfVolume.CUBIC_METERS
                 if hass.config.units is METRIC_SYSTEM
                 else UnitOfVolume.GALLONS
             )
-            return VolumeConverter.convert(self.price, unit, target)
         # Gas is priced per displayed meter unit.
         state = hass.states.get(meter)
         displayed = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+        return displayed or unit
+
+    def rate(self, hass: HomeAssistant, meter: str, unit: str, price: float) -> float:
+        """Return a price per portal unit."""
         converter = (
             EnergyConverter if unit in EnergyConverter.VALID_UNITS else VolumeConverter
         )
-        return converter.convert(self.price, unit, displayed or unit)
+        return converter.convert(price, unit, self.priced_unit(hass, meter, unit))
+
+
+@dataclass(frozen=True, slots=True)
+class PricedSensor:
+    """A sensor with a static price in the Energy dashboard."""
+
+    unique_id: str
+    entity_id: str
+    unit_id: str
+    # What the price is for
+    unit: str
+    periods: list[PeriodHistory]
 
 
 async def _async_costs(hass: HomeAssistant) -> dict[str, _Cost]:
@@ -154,6 +172,38 @@ class HistoryWriter:
         )
         self._entry.async_on_unload(self._async_cancel_retry)
         self._async_updated()
+
+    @callback
+    def async_prices_changed(self) -> None:
+        """Apply other prices. That needs no new data."""
+        self._tries = 0
+        self._async_schedule()
+
+    async def async_priced_sensors(self) -> list[PricedSensor]:
+        """Return the sensors for which prices can be entered."""
+        costs = await _async_costs(self._hass)
+        registry = er.async_get(self._hass)
+        sensors = []
+        for unit in self._coordinator.data.units.values():
+            for series in self._series(unit):
+                entity_id = registry.async_get_entity_id(
+                    "sensor", DOMAIN, series.unique_id
+                )
+                if (
+                    not isinstance(series, _Consumption)
+                    or entity_id not in costs
+                    or not (periods := [item for item in series.history if item.months])
+                ):
+                    continue
+                priced = costs[entity_id].priced_unit(
+                    self._hass, entity_id, series.unit
+                )
+                sensors.append(
+                    PricedSensor(
+                        series.unique_id, entity_id, unit.unit_id, priced, periods
+                    )
+                )
+        return sensors
 
     @callback
     def _async_cancel_retry(self) -> None:
@@ -209,12 +259,20 @@ class HistoryWriter:
 
     def _series(self, unit: UnitData) -> Iterator[_Consumption | _Measurement]:
         """Return the history of everything that may be a sensor."""
+        water = water_meters(unit.available)
+        without_hot_water = unit.without_hot_water(*water) if water else None
         for key, meter in unit.meters.items():
             yield _Consumption(
                 f"{unit.unit_id}_{key}",
                 unit_of_measurement(meter.unit_code, meter.unit_label),
                 meter.history,
             )
+            if water and without_hot_water and key == water[0]:
+                yield _Consumption(
+                    f"{unit.unit_id}_{key}_{WITHOUT_HOT_WATER}",
+                    UnitOfVolume.CUBIC_METERS,
+                    without_hot_water.history,
+                )
         for room in unit.rooms:
             for adjusted in (False, True):
                 if energy := room_energy_key(room, unit, adjusted=adjusted):
@@ -225,7 +283,7 @@ class HistoryWriter:
                     )
         # Later values are recorded by Home Assistant.
         created = dt_util.as_local(self._entry.created_at).date()
-        for key in self._entry.options[CONF_METERS]:
+        for key in selected_meters(self._entry.options):
             if Meter.from_key(key).weather_adjusted:
                 continue
             for suffix, values in (
@@ -280,7 +338,7 @@ class HistoryWriter:
                         key = f"{series.unique_id}_cost"
                         marks = dict(data.statistics)
                         self.results[key] = await self._async_write_cost(
-                            data, key, cost, entity_id, series.unit, points
+                            data, key, cost, entity_id, series, points
                         )
                         changed |= data.statistics != marks
                 else:
@@ -301,12 +359,13 @@ class HistoryWriter:
         key: str,
         cost: _Cost,
         meter: str,
-        unit: str,
+        series: _Consumption,
         points: list[Point],
     ) -> Result:
         """Price the same monthly or daily increments as the meter."""
         try:
-            rate = cost.rate(self._hass, meter, unit)
+            rate = cost.rate(self._hass, meter, series.unit, cost.price)
+            tariffs = self._tariffs(cost, meter, series)
         except HomeAssistantError, ValueError:
             return Result.INCOMPATIBLE
         if self._entry.options[CONF_COST_HISTORY] == COST_MISSING:
@@ -315,9 +374,10 @@ class HistoryWriter:
                 self._hass,
                 cost.entity_id,
                 meter,
-                unit,
+                series.unit,
                 rate,
                 points,
+                tariffs,
                 self._entry.created_at,
                 Booked.from_mark(data.statistics.get(booked)),
             )
@@ -329,8 +389,22 @@ class HistoryWriter:
             cost.entity_id,
             key,
             self._hass.config.currency,
-            [Point(p.start, p.state * rate, p.total * rate, p.reading) for p in points],
+            price_points(points, tariffs, rate),
             cost=True,
+        )
+
+    def _tariffs(self, cost: _Cost, meter: str, series: _Consumption) -> list[Tariff]:
+        """Return the entered prices of a sensor."""
+        prices = self._entry.options.get(CONF_PRICES, {}).get(series.unique_id, {})
+        return build_tariffs(
+            series.history,
+            dt_util.get_default_time_zone(),
+            {
+                date.fromisoformat(start): cost.rate(
+                    self._hass, meter, series.unit, price
+                )
+                for start, price in prices.items()
+            },
         )
 
     async def _async_write_consumption(

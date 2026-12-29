@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import PERCENTAGE, UnitOfEnergy, UnitOfVolume
 
@@ -50,3 +52,15 @@ def room_energy_key(
     if room.share is None or not meter or meter.unit_code != "KWH":
         return None
     return None if room.unit_code == "KWH" and not adjusted else key
+
+
+def water_meters(available: Mapping[str, str]) -> tuple[str, str] | None:
+    """Return the meters of cold and hot water in m³, if there is one of each.
+
+    The portal adds the hot water to the cold water. With more meters it is not
+    known which ones belong together.
+    """
+    in_m3 = [key for key, unit in available.items() if unit == _UNITS["MTQ"][0]]
+    cold = [key for key in in_m3 if Meter.from_key(key).cost_type.startswith("KW")]
+    hot = [key for key in in_m3 if Meter.from_key(key).cost_type.startswith("WW")]
+    return (cold[0], hot[0]) if len(cold) == len(hot) == 1 else None

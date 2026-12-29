@@ -31,12 +31,18 @@ from .const import (
     EXTRA_PROPERTY_PERCENT_MONTH,
     EXTRA_ROOMS,
     EXTRA_ROOMS_ADJUSTED,
+    WITHOUT_HOT_WATER,
 )
 from .coordinator import BrunataConfigEntry, BrunataCoordinator
 from .entity import BrunataEntity, meter_device, room_device
 from .models import MeterData, UnitData
 from .names import meter_names
-from .selection import is_light, selected_extras, selected_meters
+from .selection import (
+    is_light,
+    selected_extras,
+    selected_meters,
+    separated_water,
+)
 from .sensor_units import (
     device_class,
     precision,
@@ -173,6 +179,8 @@ def create_sensors(coordinator: BrunataCoordinator) -> list[BrunataEntity]:
                     or _is_precise(unit, key)
                 )
             ]
+        if water := separated_water(options, unit.available):
+            entities.append(WithoutHotWaterSensor(coordinator, unit_id, *water))
         for room in unit.rooms:
             energy = Meter(room.cost_type, True).key
             if energy in unit.available and energy not in unit.meters:
@@ -402,6 +410,54 @@ class PropertyPercentSensor(MeterSensor):
         """Use percent."""
         self._attr_suggested_display_precision = 0
         self._attr_native_unit_of_measurement = PERCENTAGE
+
+
+class WithoutHotWaterSensor(BrunataEntity, SensorEntity):
+    """Cold water without the hot water, which the portal adds to it.
+
+    Calculated here, so the Energy dashboard can show both separately.
+    """
+
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = unit_of_measurement("MTQ", "")
+    _attr_device_class = device_class("MTQ")
+    _attr_suggested_display_precision = precision("MTQ")
+
+    def __init__(
+        self, coordinator: BrunataCoordinator, unit_id: str, cold: str, hot: str
+    ) -> None:
+        """Initialize the sensor."""
+        light = is_light(coordinator.config_entry.options)
+        super().__init__(
+            coordinator,
+            unit_id,
+            f"{cold}_{WITHOUT_HOT_WATER}",
+            None
+            if light
+            else meter_device(coordinator, unit_id, Meter.from_key(cold).cost_type),
+        )
+        # Usually the device is named after the meter.
+        self._attr_translation_key = (
+            f"cold_water_{WITHOUT_HOT_WATER}" if light else WITHOUT_HOT_WATER
+        )
+        self._water = cold, hot
+
+    @property
+    def _data(self) -> MeterData | None:
+        """Return the difference of both meters."""
+        return (
+            unit.without_hot_water(*self._water) if (unit := self.unit_data) else None
+        )
+
+    @property
+    def available(self) -> bool:
+        """Return if there is data for both meters."""
+        return self._data is not None
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the value."""
+        return data.value if (data := self._data) else None
 
 
 class RoomSensor(BrunataEntity, SensorEntity):

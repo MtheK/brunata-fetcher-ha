@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 import json
+from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -20,6 +21,7 @@ from custom_components.brunata_fetcher.const import (
     CONF_COST_HISTORY,
     CONF_EXTRAS,
     CONF_IMPORT_HISTORY,
+    CONF_LIGHT,
     CONF_METERS,
     CONF_REWRITE_STATISTICS,
     CONF_SPREAD_MONTHS,
@@ -27,6 +29,11 @@ from custom_components.brunata_fetcher.const import (
 )
 from custom_components.brunata_fetcher.diagnostics import (
     async_get_config_entry_diagnostics,
+)
+from custom_components.brunata_fetcher.models import (
+    MeterData,
+    PeriodHistory,
+    UnitData,
 )
 
 from .common import (
@@ -47,6 +54,8 @@ from .recorder import (
 
 HEATING = "sensor.brudirekt_heating"
 HOT_WATER_M3 = "sensor.brudirekt_hot_water_m3"
+COLD_WATER = "sensor.brudirekt_cold_water"
+WITHOUT_HOT_WATER = "sensor.brudirekt_cold_water_without_hot_water"
 ADJUSTED = "sensor.brudirekt_heating_weather_adjusted"
 
 
@@ -176,6 +185,76 @@ async def test_whole_life(
     assert _without_zeros(await monthly(hass, HEATING)) == _expected(
         portal, ("HZ01", True)
     )
+
+
+@pytest.mark.parametrize(
+    ("spread", "light"), [(False, False), (True, False), (False, True)]
+)
+async def test_without_hot_water(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    spread: bool,
+    light: bool,
+) -> None:
+    """Both kinds of water together are the cold water of the portal, every month."""
+
+    async def check() -> None:
+        cold = _expected(portal, ("KW01", False))
+        hot = _expected(portal, ("WW01", False))
+        months = _without_zeros(await monthly(hass, WITHOUT_HOT_WATER))
+        assert months == {
+            month: pytest.approx(value - hot[month], abs=0.002)
+            for month, value in cold.items()
+        }
+        hot_months = await monthly(hass, HOT_WATER_M3)
+        for month, value in (await monthly(hass, COLD_WATER)).items():
+            assert value == pytest.approx(
+                months.get(month, 0) + hot_months[month], abs=0.002
+            )
+        assert set(entry.runtime_data.history.results.values()) == {"done"}
+
+    _set_spread(hass, entry, spread)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_LIGHT: light}
+    )
+    await _setup(hass, entry)
+    await compile_hour(hass, freezer, datetime(2026, 12, 5, 10, tzinfo=UTC))
+    await run_timers(hass, freezer)
+    await run_timers(hass, freezer)
+    await check()
+    before = hass.states.get(WITHOUT_HOT_WATER).state
+
+    # The hot water of December is published later.
+    portal.periods[0] = (date(2026, 1, 1), date(2026, 12, 31))
+    portal.delayed.add("WW01")
+    await _publish(hass, entry, freezer, datetime(2027, 1, 6, tzinfo=UTC))
+    assert hass.states.get(WITHOUT_HOT_WATER).state == before
+    portal.delayed.clear()
+    await _publish(hass, entry, freezer, datetime(2027, 1, 8, tzinfo=UTC))
+    await check()
+
+    # The same in a new billing period
+    december = hass.states.get(WITHOUT_HOT_WATER).state
+    assert float(december) > float(before)
+    portal.periods.insert(0, (date(2027, 1, 1), date(2027, 1, 31)))
+    portal.delayed.add("WW01")
+    await _publish(hass, entry, freezer, datetime(2027, 2, 4, tzinfo=UTC))
+    assert hass.states.get(WITHOUT_HOT_WATER).state == december
+    portal.delayed.clear()
+    await _publish(hass, entry, freezer, datetime(2027, 2, 6, tzinfo=UTC))
+    assert float(hass.states.get(WITHOUT_HOT_WATER).state) < float(before)
+    await check()
+
+    # The totals go on, also after a restart.
+    logins = portal.logins
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await compile_hour(hass, freezer, datetime(2027, 2, 6, 9, tzinfo=UTC))
+    await run_timers(hass, freezer)
+    await check()
+    assert portal.logins == logins
 
 
 async def test_switch_spreading(
@@ -312,6 +391,8 @@ async def test_without_history(
     await run_timers(hass, freezer)
     assert portal.calls["CumuConsMonCompSet"] == 4
     assert [row["sum"] for row in await rows(hass, HEATING)] == [0]
+    assert float(hass.states.get(WITHOUT_HOT_WATER).state) == pytest.approx(17.57)
+    assert [row["sum"] for row in await rows(hass, WITHOUT_HOT_WATER)] == [0]
     assert hass.states.get("button.brudirekt_rebuild_history") is None
 
 
@@ -1072,6 +1153,79 @@ async def test_room_history(
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done(wait_background_tasks=True)
     assert portal.calls["CumuConsumptionRoomSet"] == calls + 2 + 1
+
+
+def _meter(history: list[PeriodHistory], **values: Any) -> MeterData:
+    return MeterData("MTQ", "m³", **{"value": None, "history": history, **values})
+
+
+def _without_hot_water(cold: MeterData, hot: MeterData) -> MeterData:
+    meters = {"kw01_native": cold, "ww01_native": hot}
+    unit = UnitData(UNIT, date(2026, 4, 30), dict.fromkeys(meters, "m³"), meters)
+    result = unit.without_hot_water(*meters)
+    assert result
+    del unit.meters["ww01_native"]
+    assert unit.without_hot_water("kw01_native", "ww01_native") is None
+    return result
+
+
+def test_without_hot_water_gaps() -> None:
+    """Months without both values are left out, and the total never drops."""
+    january, february, march, april = (
+        date(2026, 1, 31),
+        date(2026, 2, 28),
+        date(2026, 3, 31),
+        date(2026, 4, 30),
+    )
+    year = date(2026, 1, 1), date(2026, 12, 31)
+    last_year = date(2025, 1, 1), date(2025, 12, 31)
+    november, december = date(2025, 11, 30), date(2025, 12, 31)
+    cold = [
+        PeriodHistory(*last_year, {november: 36.0, december: 40.0}),
+        PeriodHistory(*year, {january: 5.0, february: 9.0, march: 10.0, april: 15.3}),
+    ]
+    # February is missing, and March has more hot water than all water.
+    hot = [PeriodHistory(*year, {january: 1.5, march: 7.0, april: 8.1})]
+    result = _without_hot_water(_meter(cold), _meter(hot))
+    assert [item.months for item in result.history] == [
+        {},
+        {january: 3.5, march: 3.5, april: 7.2},
+    ]
+    assert (result.value, result.as_of, result.last_month) == (7.2, april, 3.7)
+    # The new period has no common month yet, so the last one stays.
+    hot = [
+        PeriodHistory(*last_year, {november: 10.0, december: 12.5}),
+        PeriodHistory(*year, {}),
+    ]
+    result = _without_hot_water(_meter(cold), _meter(hot))
+    assert (result.value, result.as_of, result.last_month) == (27.5, december, 1.5)
+    # Without any hot water
+    result = _without_hot_water(_meter(cold, as_of=april), _meter([]))
+    assert (result.value, result.as_of, result.last_month) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("hot", "expected"),
+    [
+        ({"value": 7.03, "as_of": date(2026, 3, 31), "last_month": 2.4}, (10.31, 3.2)),
+        # More hot water than all water is not possible.
+        ({"value": 20.0, "as_of": date(2026, 3, 31), "last_month": 9.0}, (0, 0)),
+        ({"value": 7.03, "as_of": date(2026, 3, 31)}, (10.31, None)),
+        ({"value": 7.03, "as_of": date(2026, 2, 28)}, (None, None)),
+        ({"value": None, "as_of": None, "start": None}, (None, None)),
+    ],
+)
+def test_without_hot_water_and_history(
+    hot: dict[str, Any], expected: tuple[float | None, float | None]
+) -> None:
+    """If the history is not wanted, both values must be of the same day."""
+    start = date(2026, 1, 1)
+    result = _without_hot_water(
+        _meter([], value=17.34, as_of=date(2026, 3, 31), start=start, last_month=5.6),
+        _meter([], **{"start": start, **hot}),
+    )
+    assert (result.value, result.last_month) == expected
+    assert result.history == []
 
 
 async def test_portal_drops_a_year(

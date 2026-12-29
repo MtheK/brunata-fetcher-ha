@@ -96,6 +96,37 @@ async def test_new_month(
     assert "**630 kWh**" in message
 
 
+@pytest.mark.parametrize("light", [False, True])
+@pytest.mark.parametrize("import_history", [True, False])
+async def test_new_month_without_hot_water(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    import_history: bool,
+    light: bool,
+) -> None:
+    """The calculated sensor has a line, the meters that are not selected do not."""
+    meters = ["kw01_native_without_hot_water", "ww01_native"]
+    changes = {
+        CONF_METERS: meters,
+        CONF_IMPORT_HISTORY: import_history,
+        CONF_LIGHT: light,
+    }
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **changes})
+    await _setup(hass, entry)
+    portal.periods[0] = (JANUARY, DECEMBER)
+    await _next_day(hass, freezer)
+    cold = portal.consumption(("KW01", False), 2026, 12)
+    hot = portal.consumption(("WW01", False), 2026, 12)
+    [(_, message)] = _texts(hass)
+    assert message == (
+        "Consumption in the last month:\n\n"
+        f"- Cold water without hot water (m³, calculated): **{cold - hot:.2f} m³**\n"
+        f"- Hot water (m³): **{hot:.2f} m³**"
+    )
+
+
 async def test_corrections_are_not_announced(
     hass: HomeAssistant,
     portal: FakePortal,

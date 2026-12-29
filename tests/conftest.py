@@ -34,6 +34,7 @@ ALL_METERS = [
     "hz01_kwh",
     "hz01_kwh_adjusted",
     "kw01_native",
+    "kw01_native_without_hot_water",
     "ww01_kwh",
     "ww01_native",
 ]

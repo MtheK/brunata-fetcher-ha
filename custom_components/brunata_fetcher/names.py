@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .api import Meter
-from .const import CONF_UNITS, DEVICE_NAME
+from .const import CONF_UNITS, DEVICE_NAME, WITHOUT_HOT_WATER
 
 _KINDS = {"HZ": "heating", "WW": "hot_water", "KW": "cold_water"}
 _KIND_NAMES = {
@@ -18,6 +18,8 @@ _KIND_NAMES = {
         "adjusted": "witterungsbereinigt",
         "comparison": "Vergleich mit der Liegenschaft",
         "rooms": "Verbrauch je Raum",
+        WITHOUT_HOT_WATER: "Kaltwasser ohne Warmwasser",
+        "calculated": "berechnet",
     },
     "en": {
         "heating": "Heating",
@@ -27,6 +29,8 @@ _KIND_NAMES = {
         "adjusted": "weather adjusted",
         "comparison": "Comparison with the property",
         "rooms": "Consumption per room",
+        WITHOUT_HOT_WATER: "Cold water without hot water",
+        "calculated": "calculated",
     },
 }
 
@@ -61,6 +65,8 @@ def extra_label(language: str, what: str) -> str:
 def meter_label(language: str, key: str, unit_label: str) -> str:
     """Return a readable name of a meter."""
     names = _KIND_NAMES[supported_language(language)]
+    if key.endswith(WITHOUT_HOT_WATER):
+        return f"{names[WITHOUT_HOT_WATER]} ({unit_label}, {names['calculated']})"
     meter = Meter.from_key(key)
     kind, suffix = meter_names(meter)
     adjusted = f", {names['adjusted']}" if meter.weather_adjusted else ""

@@ -54,7 +54,7 @@ from .const import (
 )
 from .models import BrunataData, MeterData, PeriodHistory, UnitData, last_month
 from .notification import async_notify_new_meters, async_notify_new_months
-from .selection import selected_extras, selected_meters
+from .selection import selected_extras, selected_meters, separated_water
 from .statistics import BOOKED, Mark
 
 if TYPE_CHECKING:
@@ -136,7 +136,11 @@ class BrunataCoordinator(DataUpdateCoordinator[BrunataData]):
         except (KeyError, TypeError, ValueError) as err:
             _LOGGER.warning("Ignoring unreadable stored data (%s)", type(err).__name__)
             return False
-        if data.selection != self._selection:
+        if data.selection != self._selection or any(
+            not set(separated_water(self.config_entry.options, unit.available) or ())
+            <= set(unit.meters)
+            for unit in data.units.values()
+        ):
             # Keep the history that is already known, but fetch what is missing.
             self.data = data
             return False
@@ -334,9 +338,10 @@ class BrunataCoordinator(DataUpdateCoordinator[BrunataData]):
         )
 
     def _needed_meters(self, available: dict[str, str]) -> list[str]:
-        """Return the selected meters and the ones needed to calculate rooms."""
+        """Return the selected meters and the ones needed to calculate others."""
         options = self.config_entry.options
         keys = list(selected_meters(options))
+        keys += separated_water(options, available) or ()
         for extra, adjusted in ((EXTRA_ROOMS, False), (EXTRA_ROOMS_ADJUSTED, True)):
             if extra in selected_extras(options):
                 keys += [

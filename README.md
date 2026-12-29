@@ -29,7 +29,8 @@ Another portal, such as Cologne, Hamburg, Minol or Brunata Online? See
 ## Features
 
 - Finds out what your account offers (meters, units, extras) and lets you choose
-- Consumption of the current billing period per meter, in kWh or m³ (hot water in both)
+- Consumption of the current billing period per meter, in kWh or m³ (hot water in both,
+  cold water [also without hot water](#cold-water-includes-the-hot-water))
 - Adds the **whole history of the portal** to the long-term statistics
   (energy dashboard) and assigns new values to the month they belong to
 - Optional: last month, previous year, forecast, estimate for the current month,
@@ -186,6 +187,7 @@ Which entities exist depends on your account and your selection:
 | Entity | Remark |
 |---|---|
 | Heating, Hot water, Cold water | Consumption since the start of the billing period. Suitable for the energy dashboard |
+| Cold water without hot water | Cold water minus hot water (m³), calculated by the integration. Only if the portal has both in m³. Suitable for the energy dashboard, with history, also in light mode |
 | … last month | Consumption of the last published month. Attribute: the month |
 | … previous year | Same months of the previous period |
 | … forecast | Estimate of the portal for the whole period |
@@ -199,6 +201,19 @@ Which entities exist depends on your account and your selection:
 | Data as of | Last day covered by the data |
 | Last successful update | Diagnostic |
 | Update now, Rebuild history | Buttons. The second one reads all billing periods again, e.g. after a correction |
+
+### Cold water includes the hot water
+
+The portal adds up the cold and hot water meters and shows the total as cold water.
+Source: [Brunata's FAQ](https://www.brunata-metrona.de/bewohner/verbrauch-und-abrechnung/unterjaehrige-verbrauchsinformation-uvi/nutzerhilfe-zur-uvi/faq-rubriken-in-der-uebersicht/) (in German), retrieved on 2026-12-29.
+
+So that hot water does not count twice in the Energy dashboard, choose one of these as
+water source:
+
+| Water sources | Result |
+|---|---|
+| only **Cold water** | all water |
+| **Cold water without hot water** and **Hot water m³** | both separately, with the same price per m³ |
 
 ## Good to know
 
@@ -223,6 +238,15 @@ Which entities exist depends on your account and your selection:
   The price on the day of the publication counts. So enter a new price only after the last
   month with the old price has appeared. Price entities and separate cost sensors are not
   changed.
+- Each billing period can have its own prices, also later when you get the bill: button
+  *Enter prices* on the page of the integration. The costs of the whole period are
+  calculated again with them.
+  - Required: *Historical costs* is turned on, and the meters have a static price in the
+    Energy dashboard. It applies to all periods without their own price.
+  - If you delete a price again, the costs that were calculated with it stay. Only
+    *Recalculate all months* replaces them with the price in the Energy dashboard.
+
+  <img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/prices.png" width="420" alt="Form with the prices per meter and billing period">
 - The integration needs one login per update, plus one for the setup.
 - Rooms and comparisons of earlier months are read in the background after the setup,
   because the portal needs one request for each month. This takes about a minute.
