@@ -6,13 +6,16 @@ from datetime import UTC, date, datetime, timedelta
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.energy import async_get_manager
 from homeassistant.components.recorder import Recorder
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 import pytest
 
@@ -23,6 +26,7 @@ from custom_components.brunata_fetcher.const import (
     CONF_PRICES,
     CONF_REWRITE_STATISTICS,
     CONF_UNITS,
+    DOMAIN,
 )
 from custom_components.brunata_fetcher.diagnostics import (
     async_get_config_entry_diagnostics,
@@ -373,6 +377,170 @@ async def test_settings_keep_prices(
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     assert diagnostics["options"][CONF_PRICES] == 1
     assert UNIT not in json.dumps(diagnostics, default=str)
+
+
+async def _submit_settings(hass: HomeAssistant, entry: MockConfigEntry) -> bool:
+    """Press OK in the settings without a change. Return if something was changed."""
+    before = dict(entry.options)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], in_sections(defaults(result))
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+    return before != dict(entry.options)
+
+
+@pytest.mark.parametrize("mode", ["missing", "recalculate"])
+async def test_price_added_later(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    mode: str,
+) -> None:
+    """A price in the Energy dashboard counts without an update from the portal."""
+    _use_costs(hass, entry, mode)
+    await _setup(hass, entry)
+    # The percentages wait for the first full hour.
+    await pass_time(hass, freezer, 90)
+    assert set(entry.runtime_data.history.results.values()) == {"done"}
+    logins = portal.logins
+    cost = (await _prices(hass, 0.25))[HEATING]
+    await pass_time(hass, freezer, 15)
+    old = dict.fromkeys((2024, 2025, 2026), 0.25)
+    await _check(hass, entry, cost, _costs(portal, old))
+
+    # The old months only follow another price if this was chosen, and never one of a
+    # period with its own price.
+    await _enter(hass, entry, {LAST_YEAR: {LABEL: 0.2}})
+    await pass_time(hass, freezer, 15)
+    await _prices(hass, 0.5)
+    await pass_time(hass, freezer, 15)
+    new = old if mode == "missing" else dict.fromkeys(old, 0.5)
+    await _check(hass, entry, cost, _costs(portal, {**new, 2025: 0.2}))
+    assert portal.logins == logins
+
+
+async def test_settings_without_change(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """OK in the settings applies a new price at once, even if nothing was changed."""
+    _use_costs(hass, entry, "recalculate")
+    await _setup(hass, entry)
+    # The test entry does not have all options yet.
+    assert await _submit_settings(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    await pass_time(hass, freezer, 60)
+    await _prices(hass, 0.5)
+    # No time passes, so nothing else can have started it.
+    assert not await _submit_settings(hass, entry)
+    assert _without_zeros(await monthly(hass, cost)) == _costs(
+        portal, dict.fromkeys((2024, 2025, 2026), 0.5)
+    )
+
+
+async def test_settings_after_unload(
+    hass: HomeAssistant, portal: FakePortal, entry: MockConfigEntry
+) -> None:
+    """The settings can still be saved if the integration was stopped meanwhile."""
+    await _setup(hass, entry)
+    await _submit_settings(hass, entry)
+    before = dict(entry.options)
+    history = entry.runtime_data.history
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    history.results = {}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], in_sections(defaults(result))
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    # Nothing is running.
+    assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "saved")
+    assert dict(entry.options) == before
+    assert history.results == {}
+
+
+@pytest.mark.parametrize("changed", [True, False])
+@pytest.mark.parametrize(
+    ("history", "mode", "price", "reason"),
+    [
+        (False, "missing", 0.25, "saved"),
+        (True, "off", 0.25, "saved_history"),
+        (True, "missing", None, "saved_no_price"),
+        (True, "missing", 0.25, "saved_costs"),
+        (True, "recalculate", 0.25, "saved_costs"),
+    ],
+)
+async def test_settings_message(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    history: bool,
+    mode: str,
+    price: float | None,
+    reason: str,
+    changed: bool,
+) -> None:
+    """The settings tell what is running after OK, in all languages."""
+    await _setup(hass, entry)
+    if price:
+        await _prices(hass, price)
+    options = hass.config_entries.options
+    new = {CONF_IMPORT_HISTORY: history, CONF_COST_HISTORY: mode}
+    for _ in range(1 if changed else 2):
+        before = dict(entry.options)
+        result = await options.async_init(entry.entry_id)
+        result = await options.async_configure(
+            result["flow_id"], in_sections({**defaults(result), **new})
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert entry.state is ConfigEntryState.LOADED
+        assert (result["type"], result["reason"]) == (FlowResultType.ABORT, reason)
+    assert (before != dict(entry.options)) is changed
+    assert entry.options.items() >= new.items()
+    assert bool(entry.runtime_data.history.results) is history
+    for language in ("de", "en"):
+        texts = await async_get_translations(hass, language, "options", {DOMAIN})
+        assert texts[f"component.{DOMAIN}.options.abort.{reason}"]
+
+
+async def test_energy_broken(
+    hass: HomeAssistant, portal: FakePortal, entry: MockConfigEntry
+) -> None:
+    """The sensors work even if the Energy dashboard has a problem."""
+    assert await async_setup_component(hass, "energy", {})
+    with patch(
+        "custom_components.brunata_fetcher.async_get_manager",
+        side_effect=HomeAssistantError,
+    ) as manager:
+        await _setup(hass, entry)
+    assert manager.called
+    assert entry.state is ConfigEntryState.LOADED
+    assert float(hass.states.get(HEATING).state) > 0
+
+
+async def test_price_without_import(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Nothing is written if the import of the history is off."""
+    _use_costs(hass, entry, "recalculate")
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_IMPORT_HISTORY: False}
+    )
+    await _setup(hass, entry)
+    await _submit_settings(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    assert not await _submit_settings(hass, entry)
+    await pass_time(hass, freezer, 60)
+    assert entry.runtime_data.history.results == {}
+    assert _without_zeros(await monthly(hass, cost)) == {}
 
 
 @pytest.mark.parametrize("spread", [False, True])

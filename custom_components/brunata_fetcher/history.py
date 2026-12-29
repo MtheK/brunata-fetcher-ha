@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 import logging
 from math import isfinite
+from typing import Any
 
 from homeassistant.components.energy import async_get_manager
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfEnergy, UnitOfVolume
@@ -14,6 +15,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import EnergyConverter, VolumeConverter
@@ -60,6 +62,8 @@ _LOGGER = logging.getLogger(__name__)
 # operating system has also saved what the recorder has written.
 _RETRY_SECONDS = 330
 _MAX_TRIES = 24
+# Sources are saved one by one, and their cost sensors are created afterwards.
+_ENERGY_SETTLED_SECONDS = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +126,11 @@ class PricedSensor:
     periods: list[PeriodHistory]
 
 
+def history_enabled(hass: HomeAssistant, options: Mapping[str, Any]) -> bool:
+    """Return if the history is written to the statistics."""
+    return options[CONF_IMPORT_HISTORY] and "recorder" in hass.config.components
+
+
 async def _async_costs(hass: HomeAssistant) -> dict[str, _Cost]:
     """Look up actual generated entity IDs, including renamed sensors."""
     sensors = hass.data.get("energy", {}).get("cost_sensors", {})
@@ -157,27 +166,44 @@ class HistoryWriter:
         self._tries = 0
         self._running = False
         self._again = False
+        self._active = False
+        self._energy_changed = Debouncer(
+            hass,
+            _LOGGER,
+            cooldown=_ENERGY_SETTLED_SECONDS,
+            immediate=False,
+            function=self.async_check,
+        )
         self.results: dict[str, str] = {}
 
     @callback
     def async_start(self) -> None:
         """Start listening for new data."""
-        if (
-            not self._entry.options[CONF_IMPORT_HISTORY]
-            or "recorder" not in self._hass.config.components
-        ):
+        if not history_enabled(self._hass, self._entry.options):
             return
+        self._active = True
         self._entry.async_on_unload(
             self._coordinator.async_add_listener(self._async_updated)
         )
         self._entry.async_on_unload(self._async_cancel_retry)
+        self._entry.async_on_unload(self._energy_changed.async_shutdown)
         self._async_updated()
 
     @callback
-    def async_prices_changed(self) -> None:
-        """Apply other prices. That needs no new data."""
-        self._tries = 0
-        self._async_schedule()
+    def async_check(self) -> None:
+        """Compare the statistics again, e.g. with other prices.
+
+        That needs no new data from the portal.
+        """
+        if self._active and not self._hass.is_stopping:
+            self._tries = 0
+            self._async_schedule()
+
+    @callback
+    def async_energy_changed(self) -> None:
+        """Handle other settings of the Energy dashboard."""
+        if self._active:
+            self._energy_changed.async_schedule_call()
 
     async def async_priced_sensors(self) -> list[PricedSensor]:
         """Return the sensors for which prices can be entered."""

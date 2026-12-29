@@ -171,4 +171,4 @@ class BrunataPriceFlow(ConfigSubentryFlow):
                 CONF_PRICES: {key: known for key, known in prices.items() if known},
             },
         )
-        entry.runtime_data.history.async_prices_changed()
+        entry.runtime_data.history.async_check()

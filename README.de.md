@@ -239,19 +239,21 @@ dieser Möglichkeiten:
   - **Fehlende und neue Monate eintragen**: ergänzt alte Monate zum aktuellen Preis und
     ordnet neue dem Verbrauchsmonat zu. Schon gebuchte Kosten bleiben, auch nach einer
     Preisänderung.
-  - **Alle Monate neu berechnen**: überschreibt alle importierten Monate mit dem aktuellen
-    Preis, auch nach jeder Preisänderung.
+  - **Alle Monate immer zum aktuellen Preis**: überschreibt alle importierten Monate, auch
+    nach jeder Preisänderung.
 
   Es zählt der Preis am Tag der Veröffentlichung. Trage einen neuen Preis also erst ein,
   wenn der letzte Monat mit dem alten Preis da ist. Preisentitäten und separate
-  Kostensensoren bleiben unberührt.
+  Kostensensoren bleiben unberührt. Nach einer Preisänderung im Energie-Dashboard dauert
+  es etwa zehn Minuten, bis die Kosten vollständig sind.
 - Für jeden Abrechnungszeitraum kannst du eigene Preise eintragen, auch nachträglich,
   wenn die Abrechnung da ist: Schaltfläche *Preise eintragen* auf der Seite der
   Integration. Die Kosten des ganzen Zeitraums werden damit neu berechnet.
   - Voraussetzung: *Historische Kosten* ist eingeschaltet, und die Zähler haben einen
     festen Preis im Energie-Dashboard. Der gilt für alle Zeiträume ohne eigenen Preis.
   - Löschst du einen Preis wieder, bleiben die damit berechneten Kosten stehen. Nur *Alle
-    Monate neu berechnen* ersetzt sie durch den Preis aus dem Energie-Dashboard.
+    Monate immer zum aktuellen Preis* ersetzt sie durch den Preis aus dem
+    Energie-Dashboard.
 
   <img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/prices.de.png" width="420" alt="Formular mit den Preisen je Zähler und Abrechnungszeitraum">
 - Die Integration braucht eine Anmeldung pro Abruf und eine für die Einrichtung.

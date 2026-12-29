@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1
+
+- Fixed: costs stayed at 0 until the next update after a static price was added in the
+  Energy dashboard. Now they follow about ten minutes after a change there, and whenever
+  you submit the settings, even without a change
+- *Historical costs*: *Recalculate all months* is now called *Always use the current price
+  for all months*, because it also applies to later price changes
+- After you submit the settings, a message tells what is running now and how long it can
+  take, like after entering prices
+- Shorter explanations in the dialogs
+
 ## 0.4.0
 
 - New sensor for cold water without hot water, with history, to show both separately in

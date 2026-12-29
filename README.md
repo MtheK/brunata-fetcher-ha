@@ -232,19 +232,21 @@ water source:
   - **Add missing and new months**: adds old months at the current price and assigns new
     ones to the month of the consumption. Costs that are already booked stay, even after
     a price change.
-  - **Recalculate all months**: overwrites all imported months with the current price,
-    even after every price change.
+  - **Always use the current price for all months**: overwrites all imported months, also
+    after every price change.
 
   The price on the day of the publication counts. So enter a new price only after the last
   month with the old price has appeared. Price entities and separate cost sensors are not
-  changed.
+  changed. After a change of the price in the Energy dashboard, it takes about ten
+  minutes until the costs are complete.
 - Each billing period can have its own prices, also later when you get the bill: button
   *Enter prices* on the page of the integration. The costs of the whole period are
   calculated again with them.
   - Required: *Historical costs* is turned on, and the meters have a static price in the
     Energy dashboard. It applies to all periods without their own price.
   - If you delete a price again, the costs that were calculated with it stay. Only
-    *Recalculate all months* replaces them with the price in the Energy dashboard.
+    *Always use the current price for all months* replaces them with the price in the
+    Energy dashboard.
 
   <img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/prices.png" width="420" alt="Form with the prices per meter and billing period">
 - The integration needs one login per update, plus one for the setup.

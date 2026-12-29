@@ -1,9 +1,9 @@
 {
   "common": {
     "cold_water_title": "Kaltwasser enthält auch das Warmwasser",
-    "cold_water_note": "Das Portal zählt Kaltwasser- und Warmwasserzähler zusammen. Damit Warmwasser im Energie-Dashboard nicht doppelt zählt, wähle dort als Wasserquelle entweder nur **Kaltwasser** oder **Kaltwasser ohne Warmwasser** und **Warmwasser** (m³) zusammen. „Kaltwasser ohne Warmwasser“ berechnet die Integration. Quelle: [FAQ von Brunata]({url})",
+    "cold_water_note": "Das Portal zählt Warmwasser beim Kaltwasser mit. Wähle im Energie-Dashboard als Wasserquelle entweder nur **Kaltwasser** oder **Kaltwasser ohne Warmwasser** und **Warmwasser** (m³). Sonst zählt Warmwasser doppelt. Quelle: [FAQ von Brunata]({url})",
     "prices_title": "Eigene Preise je Abrechnungszeitraum",
-    "prices_note": "Die Preise aus deinen Abrechnungen kannst du für jeden Zeitraum einzeln eingeben: mit dem Knopf **Preise eintragen** auf der Seite der Integration. Dafür muss „Historische Kosten“ eingeschaltet sein."
+    "prices_note": "„Historische Kosten“ einschalten, dann auf der Seite der Integration **Preise eintragen** wählen. Diese Preise haben Vorrang vor dem Preis im Energie-Dashboard."
   },
   "config": {
     "step": {
@@ -49,10 +49,10 @@
               "language": "Sprache der Sensoren"
             },
             "data_description": {
-              "light": "An: Alle Sensoren stehen in einem einzigen Gerät, ohne eigene Geräte je Zähler und Raum. Es gibt nur die unten gewählten Verbrauchssensoren, ohne witterungsbereinigte Werte. „Zusätzliche Sensoren“ gibt es dann nicht, deine Auswahl bleibt aber gespeichert. Du kannst jederzeit wechseln.",
+              "light": "Alle Sensoren in einem Gerät, nur die gewählten Verbrauchssensoren. Zusätzliche Sensoren und witterungsbereinigte Werte entfallen. Du kannst jederzeit wechseln, deine Auswahl bleibt gespeichert.",
               "meters": "Verbrauch seit Beginn des Abrechnungszeitraums, geeignet für das Energie-Dashboard.",
               "extras": "Aufgeführt ist nur, was dein Konto wirklich liefert.",
-              "language": "Gilt für die Namen der Sensoren und Geräte und für Benachrichtigungen. In Klammern steht ein Beispiel. Vorhandene Entitäts-IDs bleiben gleich. Die Sprache dieses Dialogs stellst du in deinem Home-Assistant-Profil ein."
+              "language": "Für Sensoren, Geräte und Benachrichtigungen. Vorhandene Entitäts-IDs bleiben gleich."
             }
           },
           "history": {
@@ -63,9 +63,9 @@
               "spread_months": "Monatsverbrauch auf die Tage verteilen"
             },
             "data_description": {
-              "import_history": "Füllt die Langzeitstatistik (Energie-Dashboard) mit den Monaten vor der Einrichtung und ordnet neue Monate dem richtigen Monat zu. Ausschalten löscht nichts, was schon eingetragen ist.",
-              "cost_history": "Erfordert den Import der Historie und einen festen Preis im Energie-Dashboard. „Fehlende und neue Monate“ ergänzt alte Monate zum aktuellen Preis und ordnet neue dem richtigen Monat zu. Schon gebuchte Kosten bleiben, auch nach einer Preisänderung. „Alle Monate neu berechnen“ überschreibt alle Kosten mit dem aktuellen Preis, auch nach jeder Preisänderung.\n\n{prices_note}",
-              "spread_months": "Das Portal kennt nur Monatswerte. Aus: Der Verbrauch eines Monats steht in der letzten Stunde des Monats. An: Er wird gleichmäßig auf alle Tage des Monats verteilt. Die Tageswerte sind dann berechnet, nicht gemessen. Die Monatssummen bleiben gleich. Betrifft nur die eingetragene Historie, nicht die Werte der Sensoren."
+              "import_history": "Trägt die Monate vor der Einrichtung ein und ordnet neue dem richtigen Monat zu. Ausschalten löscht nichts.",
+              "cost_history": "Braucht den Import der Historie und einen festen Preis im Energie-Dashboard.\n\n- **Fehlende und neue Monate:** füllt Lücken zum aktuellen Preis. Schon gebuchte Kosten bleiben, auch wenn du den Preis änderst.\n- **Alle Monate immer zum aktuellen Preis:** Jede Preisänderung ändert auch alle alten Monate.\n\n{prices_note}",
+              "spread_months": "Das Portal liefert nur Monatswerte. An: gleichmäßig auf alle Tage verteilt, also berechnet, nicht gemessen. Aus: alles in der letzten Stunde des Monats. Monatssummen und Sensorwerte bleiben gleich."
             }
           },
           "updates": {
@@ -75,8 +75,8 @@
               "scan_interval_hours": "Abrufintervall"
             },
             "data_description": {
-              "notify": "Zeigt in Home Assistant eine Benachrichtigung, sobald das Portal einen neuen Monat hat, mit dem Verbrauch dieses Monats. Das kommt etwa einmal im Monat vor. Meldet auch, wenn das Portal einen neuen Zähler hat, den du auswählen kannst.",
-              "scan_interval_hours": "Das Portal hat nur einen Wert pro Monat. Einmal am Tag reicht."
+              "notify": "Meldet in Home Assistant den Verbrauch, sobald das Portal einen neuen Monat hat, etwa einmal im Monat. Meldet auch neue Zähler.",
+              "scan_interval_hours": "Einmal am Tag reicht, das Portal hat nur einen Wert pro Monat."
             }
           }
         }
@@ -92,7 +92,7 @@
         "data_description": {
           "take_over": "An: Die neuen Sensoren ersetzen die Entitäten des Add-ons und behalten deren Entitäts-IDs. Aus: Beide laufen nebeneinander, zum Beispiel zum Vergleichen.",
           "stop_addon": "An: Das wird erledigt, sobald du bestätigst. Das Add-on bleibt installiert. Aus: Du beendest es selbst.",
-          "rewrite_statistics": "Betrifft Statistiken, die es vor dieser Integration schon gab, z. B. vom Add-on. An: Sie werden durch die Werte aus dem Portal ersetzt und um fehlende Monate ergänzt. Aus: Sie bleiben, wie sie sind, und bekommen keine Historie. Lege vorher ein Backup an, die alten Werte sind sonst verloren."
+          "rewrite_statistics": "Für Statistiken, die es vor dieser Integration schon gab, z. B. vom Add-on. An: Werte aus dem Portal ersetzen sie. Aus: Sie bleiben unverändert und bekommen keine Historie. Vor dem Einschalten ein Backup anlegen, die alten Werte gehen verloren."
         }
       },
       "credentials": {
@@ -141,10 +141,10 @@
               "language": "Sprache der Sensoren"
             },
             "data_description": {
-              "light": "An: Alle Sensoren stehen in einem einzigen Gerät, ohne eigene Geräte je Zähler und Raum. Es gibt nur die unten gewählten Verbrauchssensoren, ohne witterungsbereinigte Werte. „Zusätzliche Sensoren“ gibt es dann nicht, deine Auswahl bleibt aber gespeichert. Du kannst jederzeit wechseln.",
+              "light": "Alle Sensoren in einem Gerät, nur die gewählten Verbrauchssensoren. Zusätzliche Sensoren und witterungsbereinigte Werte entfallen. Du kannst jederzeit wechseln, deine Auswahl bleibt gespeichert.",
               "meters": "Verbrauch seit Beginn des Abrechnungszeitraums, geeignet für das Energie-Dashboard.",
-              "extras": "Aufgeführt sind nur Daten, die es für dein Konto wirklich gibt. Fehlt etwas? „Neu konfigurieren“ im Menü (⋮) der Integration prüft das Konto noch einmal.",
-              "language": "Die Namen ändern sich erst, wenn du unten mit „OK“ bestätigst. In Klammern steht ein Beispiel. Gilt für die Namen der Sensoren und Geräte und für Benachrichtigungen. Vorhandene Entitäts-IDs bleiben gleich. Die Sprache dieses Dialogs stellst du in deinem Home-Assistant-Profil ein."
+              "extras": "Fehlt etwas? „Neu konfigurieren“ im Menü (⋮) der Integration prüft das Konto noch einmal.",
+              "language": "Für Sensoren, Geräte und Benachrichtigungen. Gilt nach „OK“, Entitäts-IDs bleiben gleich."
             }
           },
           "history": {
@@ -156,10 +156,10 @@
               "rewrite_statistics": "Vorhandene Statistik angleichen"
             },
             "data_description": {
-              "import_history": "Füllt die Langzeitstatistik (Energie-Dashboard) mit den Monaten vor der Einrichtung und ordnet neue Monate dem richtigen Monat zu. Ausschalten löscht nichts, was schon eingetragen ist.",
-              "cost_history": "Erfordert den Import der Historie und einen festen Preis im Energie-Dashboard. „Fehlende und neue Monate“ ergänzt alte Monate zum aktuellen Preis und ordnet neue dem richtigen Monat zu. Schon gebuchte Kosten bleiben, auch nach einer Preisänderung. „Alle Monate neu berechnen“ überschreibt alle Kosten mit dem aktuellen Preis, auch nach jeder Preisänderung.\n\n{prices_note}",
-              "spread_months": "Das Portal kennt nur Monatswerte. Aus: Der Verbrauch eines Monats steht in der letzten Stunde des Monats. An: Er wird gleichmäßig auf alle Tage des Monats verteilt. Die Tageswerte sind dann berechnet, nicht gemessen. Die Monatssummen bleiben gleich. Betrifft nur die eingetragene Historie, nicht die Werte der Sensoren.",
-              "rewrite_statistics": "Betrifft Statistiken, die es vor dieser Integration schon gab, z. B. vom Add-on. An: Sie werden durch die Werte aus dem Portal ersetzt und um fehlende Monate ergänzt. Aus: Sie bleiben, wie sie sind, und bekommen keine Historie. Lege vorher ein Backup an, die alten Werte sind sonst verloren."
+              "import_history": "Trägt die Monate vor der Einrichtung ein und ordnet neue dem richtigen Monat zu. Ausschalten löscht nichts.",
+              "cost_history": "Braucht den Import der Historie und einen festen Preis im Energie-Dashboard.\n\n- **Fehlende und neue Monate:** füllt Lücken zum aktuellen Preis. Schon gebuchte Kosten bleiben, auch wenn du den Preis änderst.\n- **Alle Monate immer zum aktuellen Preis:** Jede Preisänderung ändert auch alle alten Monate.\n\n{prices_note}",
+              "spread_months": "Das Portal liefert nur Monatswerte. An: gleichmäßig auf alle Tage verteilt, also berechnet, nicht gemessen. Aus: alles in der letzten Stunde des Monats. Monatssummen und Sensorwerte bleiben gleich.",
+              "rewrite_statistics": "Für Statistiken, die es vor dieser Integration schon gab, z. B. vom Add-on. An: Werte aus dem Portal ersetzen sie. Aus: Sie bleiben unverändert und bekommen keine Historie. Vor dem Einschalten ein Backup anlegen, die alten Werte gehen verloren."
             }
           },
           "updates": {
@@ -169,8 +169,8 @@
               "scan_interval_hours": "Abrufintervall"
             },
             "data_description": {
-              "notify": "Zeigt in Home Assistant eine Benachrichtigung, sobald das Portal einen neuen Monat hat, mit dem Verbrauch dieses Monats. Das kommt etwa einmal im Monat vor. Meldet auch, wenn das Portal einen neuen Zähler hat, den du auswählen kannst.",
-              "scan_interval_hours": "Das Portal hat nur einen Wert pro Monat. Einmal am Tag reicht."
+              "notify": "Meldet in Home Assistant den Verbrauch, sobald das Portal einen neuen Monat hat, etwa einmal im Monat. Meldet auch neue Zähler.",
+              "scan_interval_hours": "Einmal am Tag reicht, das Portal hat nur einen Wert pro Monat."
             }
           }
         }
@@ -181,6 +181,10 @@
       "nothing_measured": "Im Light-Modus gibt es keine witterungsbereinigten Werte. Wähle mindestens einen anderen Verbrauchssensor."
     },
     "abort": {
+      "saved": "Gespeichert.",
+      "saved_history": "Gespeichert. Die Historie wird jetzt aktualisiert. Das kann etwa zehn Minuten dauern.",
+      "saved_costs": "Gespeichert. Historie und Kosten im Energie-Dashboard werden jetzt aktualisiert. Das kann etwa zehn Minuten dauern.",
+      "saved_no_price": "Gespeichert. Die Historie wird jetzt aktualisiert. Kosten folgen, sobald du im Energie-Dashboard einen festen Preis einträgst.",
       "not_loaded": "Die Integration muss laufen, damit du ihre Einstellungen ändern kannst."
     }
   },
@@ -193,12 +197,12 @@
       "step": {
         "user": {
           "title": "Preise eintragen",
-          "description": "Trage die Preise aus deinen Abrechnungen ein. Die Kosten des ganzen Zeitraums werden damit neu berechnet, auch wenn schon andere gebucht sind.\n\nOhne Eintrag gilt der Preis aus dem Energie-Dashboard.\n\n{water_note}",
+          "description": "Die Preise aus deinen Abrechnungen. Sie gelten für den ganzen Zeitraum, auch wenn schon Kosten gebucht sind. Leere Felder: Preis aus dem Energie-Dashboard.\n\n{water_note}",
           "submit": "Speichern"
         }
       },
       "abort": {
-        "saved": "Die Preise sind gespeichert. Die Kosten im Energie-Dashboard werden jetzt neu berechnet. Das kann ein paar Minuten dauern.",
+        "saved": "Gespeichert. Die Kosten im Energie-Dashboard werden jetzt neu berechnet. Das kann etwa zehn Minuten dauern.",
         "not_loaded": "Die Integration muss laufen, damit du Preise eintragen kannst.",
         "costs_off": "Die Kosten sind ausgeschaltet. Öffne zuerst die Einstellungen der Integration und schalte unter „Historie und Statistik“ den Import der Historie und „Historische Kosten“ ein.",
         "no_static_price": "Trage zuerst in den Einstellungen des Energie-Dashboards bei deinen Zählern einen festen Preis ein. Erst dann berechnet Home Assistant Kosten. Ein Preis aus einer Entität geht nicht."
@@ -210,7 +214,7 @@
       "options": {
         "off": "Aus",
         "missing": "Fehlende und neue Monate eintragen",
-        "recalculate": "Alle Monate neu berechnen"
+        "recalculate": "Alle Monate immer zum aktuellen Preis"
       }
     },
     "portal": {

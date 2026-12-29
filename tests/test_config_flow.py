@@ -748,7 +748,7 @@ async def test_options(
         ),
     )
     await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "saved")
     assert entry.options[CONF_UNITS] == [UNIT]
     assert hass.states.get("sensor.brudirekt_cold_water") is None
     assert hass.states.get("sensor.brudirekt_heating")
@@ -916,7 +916,8 @@ async def test_without_hot_water_enabled_later(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], in_sections(data)
         )
-        assert result["type"] is FlowResultType.CREATE_ENTRY
+        # Without the recorder, there is no history.
+        assert result["reason"] == "saved"
         await hass.async_block_till_done()
         return before
 

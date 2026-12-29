@@ -10,10 +10,11 @@ from urllib.parse import urlsplit
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
     SOURCE_RECONFIGURE,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
-    OptionsFlowWithReload,
+    OptionsFlow,
 )
 from homeassistant.const import CONF_EMAIL, CONF_LANGUAGE, CONF_PASSWORD, CONF_URL
 from homeassistant.core import HomeAssistant, callback
@@ -88,6 +89,7 @@ from .const import (
 )
 from .coordinator import BrunataConfigEntry
 from .formats import NO_VALUE, format_date, format_state, format_value
+from .history import history_enabled
 from .language import (
     LANGUAGE_AUTO,
     async_dialog_language,
@@ -815,7 +817,7 @@ class BrunataConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-class BrunataOptionsFlow(OptionsFlowWithReload):
+class BrunataOptionsFlow(OptionsFlow):
     """Change what is read and how often."""
 
     async def async_step_init(
@@ -834,7 +836,7 @@ class BrunataOptionsFlow(OptionsFlowWithReload):
                     for key in (CONF_UNITS, CONF_PRICES)
                     if key in entry.options
                 }
-                return self.async_create_entry(data={**kept, **_clean(user_input)})
+                return await self._async_save(entry, {**kept, **_clean(user_input)})
         if not (coordinator := getattr(entry, "runtime_data", None)):
             return self.async_abort(reason="not_loaded")
         meters: dict[str, str] = {}
@@ -865,3 +867,24 @@ class BrunataOptionsFlow(OptionsFlowWithReload):
                 "prices_note": await async_prices_note(self.hass, language),
             },
         )
+
+    async def _async_save(
+        self, entry: BrunataConfigEntry, options: dict[str, Any]
+    ) -> ConfigFlowResult:
+        """Save the options, apply them and tell what is running now.
+
+        After a normal end of this dialog, Home Assistant only says that the options
+        were saved.
+        """
+        reason = "saved"
+        loaded = entry.state is ConfigEntryState.LOADED
+        if loaded and history_enabled(self.hass, options):
+            reason = "saved_history"
+            if options.get(CONF_COST_HISTORY, COST_OFF) != COST_OFF:
+                priced = await entry.runtime_data.history.async_priced_sensors()
+                reason = "saved_costs" if priced else "saved_no_price"
+        if self.hass.config_entries.async_update_entry(entry, options=options):
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        elif loaded:
+            entry.runtime_data.history.async_check()
+        return self.async_abort(reason=reason)

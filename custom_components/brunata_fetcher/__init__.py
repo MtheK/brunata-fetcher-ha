@@ -5,13 +5,17 @@ from __future__ import annotations
 from datetime import datetime
 
 import aiohttp
+from homeassistant.components.energy import async_get_manager
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.setup import async_when_setup
 
 from .api import BrunataClient
 from .const import (
@@ -36,6 +40,7 @@ from .takeover import (
     room_slug,
 )
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 # Home Assistant saves the entry after a second, but new entities up to three
 # minutes later.
@@ -46,6 +51,25 @@ def create_client(hass: HomeAssistant, base_url: str, sap_client: str) -> Brunat
     """Create a client with cookies of its own."""
     session = async_create_clientsession(hass, cookie_jar=aiohttp.CookieJar())
     return BrunataClient(session, base_url, sap_client)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Follow the prices in the Energy dashboard.
+
+    Its manager cannot remove a listener, so there is one for all accounts.
+    """
+
+    async def _changed() -> None:
+        entry: BrunataConfigEntry
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            entry.runtime_data.history.async_energy_changed()
+
+    async def _listen(hass: HomeAssistant, _component: str) -> None:
+        (await async_get_manager(hass)).async_listen_updates(_changed)
+
+    # The consumption does not need the dashboard, so a problem there must not stop it.
+    async_when_setup(hass, "energy", _listen)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BrunataConfigEntry) -> bool:
