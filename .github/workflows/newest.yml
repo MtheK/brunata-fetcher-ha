@@ -29,7 +29,7 @@ jobs:
       - run: pip install "pytest-homeassistant[bluetooth]==$VERSION"
         env:
           VERSION: ${{ steps.newest.outputs.version }}
-      - run: pytest
+      - run: pytest -n auto
 
   hassfest:
     runs-on: ubuntu-latest

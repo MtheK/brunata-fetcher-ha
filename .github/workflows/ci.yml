@@ -34,7 +34,7 @@ jobs:
         if: matrix.requirements == 'requirements_test.txt'
       - run: ruff format --check .
         if: matrix.requirements == 'requirements_test.txt'
-      - run: pytest --cov=custom_components --cov-report=term-missing --cov-fail-under=90
+      - run: pytest -n auto --cov=custom_components --cov-report=term-missing --cov-fail-under=90
 
   hassfest:
     runs-on: ubuntu-latest
