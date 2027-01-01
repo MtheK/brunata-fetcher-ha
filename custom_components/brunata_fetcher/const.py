@@ -44,6 +44,8 @@ COST_MISSING: Final = "missing"
 COST_RECALCULATE: Final = "recalculate"
 # Unique id of a sensor -> first day of a billing period -> price
 CONF_PRICES: Final = "prices"
+# Unique id of a sensor -> unit its prices are for, e.g. kWh. Missing before 0.4.2
+CONF_PRICE_UNITS: Final = "price_units"
 CONF_REWRITE_STATISTICS: Final = "rewrite_statistics"
 CONF_SPREAD_MONTHS: Final = "spread_months"
 CONF_NOTIFY: Final = "notify"

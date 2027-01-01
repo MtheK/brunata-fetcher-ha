@@ -239,6 +239,9 @@ water source:
   month with the old price has appeared. Price entities and separate cost sensors are not
   changed. After a change of the price in the Energy dashboard, it takes about ten
   minutes until the costs are complete.
+- Home Assistant 2027.1 has a separate source *Heat* in the Energy dashboard. If heating
+  and hot water are gas sources in kWh, it offers to move them there. Costs and entered
+  prices stay.
 - Each billing period can have its own prices, also later when you get the bill: button
   *Enter prices* on the page of the integration. The costs of the whole period are
   calculated again with them.
@@ -247,6 +250,14 @@ water source:
   - If you delete a price again, the costs that were calculated with it stay. Only
     *Always use the current price for all months* replaces them with the price in the
     Energy dashboard.
+  - There are two ways to add a **base fee**. Use only one of them, otherwise it counts
+    twice:
+    - **Included in the price** (total cost ÷ consumption): the total of the year is
+      correct. But months with a high consumption contain more of the fee than months
+      with a low one.
+    - **As fixed costs** in the Energy dashboard, from Home Assistant 2027.1: Home
+      Assistant adds them evenly per day, month or year, but only from the current period
+      on. The price in the Energy dashboard must not contain the fee then.
 
   <img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/prices.png" width="420" alt="Form with the prices per meter and billing period">
 - The integration needs one login per update, plus one for the setup.
@@ -376,7 +387,7 @@ Other projects for this portal:
 Web app with its own data service:
 
 - [baku404/brunata-koeln-ha](https://github.com/baku404/brunata-koeln-ha)
-- [aliko100/brunata-connect](https://github.com/aliko100/brunata-connect): add-on
+- [aliko100/brunata-connect](https://github.com/aliko100/brunata-connect): integration that installs its own add-on
 - [alexanderhorner/heat-water-meter](https://github.com/alexanderhorner/heat-water-meter): own dashboard, no Home Assistant
 
 ### Hamburg

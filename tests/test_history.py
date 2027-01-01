@@ -8,7 +8,6 @@ from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.components.energy import async_get_manager
 from homeassistant.components.recorder import Recorder, get_instance
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
@@ -41,6 +40,7 @@ from .common import (
     async_fire_time_changed,
     async_wait_recording_done,
 )
+from .energy import set_sources
 from .fake_portal import UNIT, FakePortal
 from .recorder import (
     compile_hour,
@@ -558,36 +558,25 @@ async def _prices(hass: HomeAssistant, price: float) -> dict[str, str]:
     if "energy" not in hass.config.components:
         assert await async_setup_component(hass, "energy", {})
         await hass.async_block_till_done()
-    manager = await async_get_manager(hass)
-    await manager.async_update(
+    await set_sources(
+        hass,
         {
-            "energy_sources": [
-                {
-                    "type": "grid",
-                    "stat_energy_from": HEATING,
-                    "number_energy_price": price,
-                    "stat_energy_to": None,
-                    "stat_cost": None,
-                    "entity_energy_price": None,
-                },
-                {
-                    "type": "water",
-                    "stat_energy_from": HOT_WATER_M3,
-                    "number_energy_price": 2,
-                    "stat_cost": None,
-                    "entity_energy_price": None,
-                },
-                {
-                    "type": "gas",
-                    "stat_energy_from": ADJUSTED,
-                    "entity_energy_price": "sensor.price",
-                    "number_energy_price": None,
-                    "stat_cost": None,
-                },
-            ]
-        }
+            "resource": "electricity",
+            "stat_energy_from": HEATING,
+            "number_energy_price": price,
+            "stat_energy_to": None,
+        },
+        {
+            "resource": "water",
+            "stat_energy_from": HOT_WATER_M3,
+            "number_energy_price": 2,
+        },
+        {
+            "resource": "gas",
+            "stat_energy_from": ADJUSTED,
+            "entity_energy_price": "sensor.price",
+        },
     )
-    await hass.async_block_till_done(wait_background_tasks=True)
     return hass.data["energy"]["cost_sensors"]
 
 
@@ -891,10 +880,8 @@ async def test_missed_costs(
     cost = (await _prices(hass, 0.25))[HEATING]
     await _finish(hass, freezer)
     marks = dict(entry.runtime_data.data.statistics)
-    manager = await async_get_manager(hass)
     if not sensor:
-        await manager.async_update({"energy_sources": []})
-        await hass.async_block_till_done()
+        await set_sources(hass)
     await compile_hour(hass, freezer, datetime(2027, 2, 4, 5, tzinfo=UTC))
     await set_time(hass, freezer, datetime(2027, 2, 4, 8, 0, 30, tzinfo=UTC))
     portal.periods[0] = (date(2026, 1, 1), date(2026, 12, 31))

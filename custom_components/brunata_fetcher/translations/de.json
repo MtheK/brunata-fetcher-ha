@@ -197,7 +197,7 @@
       "step": {
         "user": {
           "title": "Preise eintragen",
-          "description": "Die Preise aus deinen Abrechnungen. Sie gelten für den ganzen Zeitraum, auch wenn schon Kosten gebucht sind. Leere Felder: Preis aus dem Energie-Dashboard.\n\n{water_note}",
+          "description": "Die Preise aus deinen Abrechnungen. Sie gelten für den ganzen Zeitraum, auch wenn schon Kosten gebucht sind. Leere Felder: Preis aus dem Energie-Dashboard.\n\n**Grundgebühr:** entweder hier einrechnen (Gesamtkosten ÷ Verbrauch) oder ab Home Assistant 2027.1 im Energie-Dashboard als „Fixkosten“ eintragen, nicht beides. Fixkosten gelten nicht rückwirkend.\n\n{water_note}",
           "submit": "Speichern"
         }
       },

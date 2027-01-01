@@ -59,6 +59,7 @@ from .const import (
     CONF_METERS,
     CONF_NOTIFY,
     CONF_PORTAL,
+    CONF_PRICE_UNITS,
     CONF_PRICES,
     CONF_REWRITE_STATISTICS,
     CONF_SAP_CLIENT,
@@ -833,7 +834,7 @@ class BrunataOptionsFlow(OptionsFlow):
                 # These are not part of this dialog.
                 kept = {
                     key: entry.options[key]
-                    for key in (CONF_UNITS, CONF_PRICES)
+                    for key in (CONF_UNITS, CONF_PRICES, CONF_PRICE_UNITS)
                     if key in entry.options
                 }
                 return await self._async_save(entry, {**kept, **_clean(user_input)})

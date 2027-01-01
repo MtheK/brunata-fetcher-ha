@@ -246,6 +246,9 @@ dieser Möglichkeiten:
   wenn der letzte Monat mit dem alten Preis da ist. Preisentitäten und separate
   Kostensensoren bleiben unberührt. Nach einer Preisänderung im Energie-Dashboard dauert
   es etwa zehn Minuten, bis die Kosten vollständig sind.
+- Ab Home Assistant 2027.1 gibt es im Energie-Dashboard die eigene Quelle *Wärme*. Sind
+  Heizung und Warmwasser als Gas in kWh eingetragen, bietet Home Assistant den Umzug
+  dorthin an. Kosten und eingetragene Preise bleiben erhalten.
 - Für jeden Abrechnungszeitraum kannst du eigene Preise eintragen, auch nachträglich,
   wenn die Abrechnung da ist: Schaltfläche *Preise eintragen* auf der Seite der
   Integration. Die Kosten des ganzen Zeitraums werden damit neu berechnet.
@@ -254,6 +257,13 @@ dieser Möglichkeiten:
   - Löschst du einen Preis wieder, bleiben die damit berechneten Kosten stehen. Nur *Alle
     Monate immer zum aktuellen Preis* ersetzt sie durch den Preis aus dem
     Energie-Dashboard.
+  - Eine **Grundgebühr** kannst du auf zwei Arten erfassen, aber nicht auf beide zugleich,
+    sonst zählt sie doppelt:
+    - **Eingerechnet** (Gesamtkosten ÷ Verbrauch): Die Jahressumme stimmt. Monate mit
+      viel Verbrauch enthalten aber mehr Grundgebühr als Monate mit wenig.
+    - **Als Fixkosten** im Energie-Dashboard, ab Home Assistant 2027.1: Home Assistant
+      bucht sie gleichmäßig pro Tag, Monat oder Jahr, aber erst ab dem laufenden
+      Zeitraum. Der Preis im Energie-Dashboard darf sie dann nicht mehr enthalten.
 
   <img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/prices.de.png" width="420" alt="Formular mit den Preisen je Zähler und Abrechnungszeitraum">
 - Die Integration braucht eine Anmeldung pro Abruf und eine für die Einrichtung.
@@ -384,7 +394,7 @@ Andere Projekte für dieses Portal:
 Web-App mit eigenem Datendienst:
 
 - [baku404/brunata-koeln-ha](https://github.com/baku404/brunata-koeln-ha)
-- [aliko100/brunata-connect](https://github.com/aliko100/brunata-connect): Add-on
+- [aliko100/brunata-connect](https://github.com/aliko100/brunata-connect): Integration, installiert dazu ihr eigenes Add-on
 - [alexanderhorner/heat-water-meter](https://github.com/alexanderhorner/heat-water-meter): eigenes Dashboard, ohne Home Assistant
 
 ### Hamburg

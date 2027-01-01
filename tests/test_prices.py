@@ -9,7 +9,6 @@ from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.components.energy import async_get_manager
 from homeassistant.components.recorder import Recorder
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -23,6 +22,7 @@ from custom_components.brunata_fetcher import price_flow
 from custom_components.brunata_fetcher.const import (
     CONF_COST_HISTORY,
     CONF_IMPORT_HISTORY,
+    CONF_PRICE_UNITS,
     CONF_PRICES,
     CONF_REWRITE_STATISTICS,
     CONF_UNITS,
@@ -34,6 +34,7 @@ from custom_components.brunata_fetcher.diagnostics import (
 
 from .common import MockConfigEntry, async_wait_recording_done
 from .conftest import defaults, in_sections
+from .energy import set_sources
 from .fake_portal import SECOND_UNIT, UNIT, FakePortal
 from .recorder import compile_hour, monthly, pass_time, rows, run_timers, set_time
 from .test_history import (
@@ -190,21 +191,17 @@ async def test_form_of_several_flats(
     await _prices(hass, 0.25)
     # None of the meters has these entity ids.
     assert (await _open(hass, entry))["reason"] == "no_static_price"
-    source = {
-        "type": "gas",
-        "number_energy_price": 0.1,
-        "entity_energy_price": None,
-        "stat_cost": None,
-    }
-    await (await async_get_manager(hass)).async_update(
-        {
-            "energy_sources": [
-                {**source, "stat_energy_from": f"sensor.brudirekt_{number}_heating"}
-                for number in ("001", "002")
-            ]
-        }
+    await set_sources(
+        hass,
+        *(
+            {
+                "resource": "gas",
+                "stat_energy_from": f"sensor.brudirekt_{number}_heating",
+                "number_energy_price": 0.1,
+            }
+            for number in ("001", "002")
+        ),
     )
-    await hass.async_block_till_done(wait_background_tasks=True)
     hass.config.language = "de"
     shown = _shown(await _open(hass, entry))
     assert list(shown) == [
@@ -264,22 +261,18 @@ async def test_water_counted_twice(
         ({total, rest}, True),
         ({total, hot, rest}, True),
     ):
-        await (await async_get_manager(hass)).async_update(
-            {
-                "energy_sources": [
-                    {
-                        "type": "water",
-                        "stat_energy_from": entity_id,
-                        "number_energy_price": 4,
-                        "entity_energy_price": None,
-                        "stat_cost": None,
-                    }
-                    for entity_id in entities
-                    if entity_id in sources
-                ]
-            }
+        await set_sources(
+            hass,
+            *(
+                {
+                    "resource": "water",
+                    "stat_energy_from": entity_id,
+                    "number_energy_price": 4,
+                }
+                for entity_id in entities
+                if entity_id in sources
+            ),
         )
-        await hass.async_block_till_done(wait_background_tasks=True)
         result = await _open(hass, entry)
         shown = {
             name
@@ -374,8 +367,10 @@ async def test_settings_keep_prices(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.options[CONF_COST_HISTORY] == "recalculate"
     assert entry.options[CONF_PRICES] == {HEATING_ID: {"2025-01-01": 0.2}}
+    assert entry.options[CONF_PRICE_UNITS] == {HEATING_ID: "kWh"}
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     assert diagnostics["options"][CONF_PRICES] == 1
+    assert diagnostics["options"][CONF_PRICE_UNITS] == 1
     assert UNIT not in json.dumps(diagnostics, default=str)
 
 

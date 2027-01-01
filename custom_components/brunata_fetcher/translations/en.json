@@ -197,7 +197,7 @@
       "step": {
         "user": {
           "title": "Enter prices",
-          "description": "The prices from your bills. They apply to the whole period, even if costs are already booked. Empty fields: price from the Energy dashboard.\n\n{water_note}",
+          "description": "The prices from your bills. They apply to the whole period, even if costs are already booked. Empty fields: price from the Energy dashboard.\n\n**Base fee:** either include it here (total cost ÷ consumption) or, from Home Assistant 2027.1, enter it as \"Fixed costs\" in the Energy dashboard, not both. Fixed costs do not apply to the past.\n\n{water_note}",
           "submit": "Save"
         }
       },

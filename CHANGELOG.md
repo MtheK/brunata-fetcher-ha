@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2
+
+- Works with Home Assistant 2027.1, which stores the Energy dashboard in another format.
+  With older versions of this integration, *Historical costs* and *Enter prices* fail
+  there, and if *Historical costs* is turned on, new months are missing in the history
+- Supports the new source *Heat* of Home Assistant 2027.1. It offers to move heating and
+  hot water there if they are gas sources in kWh. Costs and entered prices stay
+- Entered prices keep the unit they were entered for, also if the meter is shown in MWh
+  and moves from gas to heat
+- *Enter prices* and the README explain how to add a base fee without counting it twice
+
 ## 0.4.1
 
 - Fixed: costs stayed at 0 until the next update after a static price was added in the

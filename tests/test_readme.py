@@ -28,7 +28,8 @@ LABEL = re.compile(r"(?<![*\w])\*(?!\*)([^*]+?)\*(?!\*)")
 LINK = re.compile(r"(?<!!)\[(?:!\[[^\]]*\]\([^)]*\)|[^\]])*\]\(([^)]+)\)")
 
 # Names in Home Assistant 2026.5 and 2026.12 and in HACS 2.0.5, compared with their
-# translation files. The Marketplace and its tab only exist since 2026.11.
+# translation files. The Marketplace and its tab only exist since 2026.11, the source
+# for heat since 2027.1 (compared with the beta).
 OTHER_LABELS = {
     "en": {
         "Add card",
@@ -39,6 +40,7 @@ OTHER_LABELS = {
         "Devices & services",
         "Download diagnostics",
         "Edit dashboard",
+        "Heat",
         "Integration",
         "Manual",
         "Marketplace",
@@ -62,6 +64,7 @@ OTHER_LABELS = {
         "Marketplace",
         "Neu konfigurieren",
         "Reparaturen",
+        "Wärme",
         "Über Link hinzufügen",
     },
 }

@@ -23,6 +23,7 @@ import voluptuous as vol
 from .const import (
     CONF_COST_HISTORY,
     CONF_IMPORT_HISTORY,
+    CONF_PRICE_UNITS,
     CONF_PRICES,
     CONF_UNITS,
     COST_OFF,
@@ -47,6 +48,7 @@ class BrunataPriceFlow(ConfigSubentryFlow):
         """Initialize the flow."""
         # Section and field -> sensor and first day of the billing period
         self._fields: dict[tuple[str, str], tuple[str, str]] = {}
+        self._sensors: dict[str, PricedSensor] = {}
 
     async def async_step_user(
         self, user_input: dict[str, dict[str, float]] | None = None
@@ -66,6 +68,7 @@ class BrunataPriceFlow(ConfigSubentryFlow):
         sensors = await entry.runtime_data.history.async_priced_sensors()
         if not sensors:
             return self.async_abort(reason="no_static_price")
+        self._sensors = {sensor.unique_id: sensor for sensor in sensors}
         language = await async_dialog_language(self.hass)
         return self.async_show_form(
             step_id="user",
@@ -97,7 +100,6 @@ class BrunataPriceFlow(ConfigSubentryFlow):
 
         The frontend shows names without a translation as they are.
         """
-        prices = entry.options.get(CONF_PRICES, {})
         groups: dict[Any, section] = {}
         for unit_id in entry.options[CONF_UNITS]:
             periods: dict[date, list[tuple[PricedSensor, date]]] = defaultdict(list)
@@ -115,7 +117,10 @@ class BrunataPriceFlow(ConfigSubentryFlow):
                 fields: dict[Any, NumberSelector] = {}
                 for sensor, _ in periods[start]:
                     label = self._label(entry, sensor, language)
-                    known = prices.get(sensor.unique_id, {}).get(start.isoformat())
+                    known = sensor.prices.get(start.isoformat())
+                    if known is not None:
+                        # Without the rounding error of another unit
+                        known = round(known, 10)
                     field = vol.Optional(label, description={"suggested_value": known})
                     fields[field] = self._selector(sensor)
                     self._fields[title, label] = sensor.unique_id, start.isoformat()
@@ -159,8 +164,12 @@ class BrunataPriceFlow(ConfigSubentryFlow):
             unique_id: dict(known)
             for unique_id, known in entry.options.get(CONF_PRICES, {}).items()
         }
+        units = dict(entry.options.get(CONF_PRICE_UNITS, {}))
+        for unique_id, sensor in self._sensors.items():
+            prices[unique_id] = dict(sensor.prices)
+            units[unique_id] = sensor.unit
         for (title, label), (unique_id, start) in self._fields.items():
-            known = prices.setdefault(unique_id, {})
+            known = prices[unique_id]
             known.pop(start, None)
             if (price := user_input.get(title, {}).get(label)) is not None:
                 known[start] = price
@@ -169,6 +178,9 @@ class BrunataPriceFlow(ConfigSubentryFlow):
             options={
                 **entry.options,
                 CONF_PRICES: {key: known for key, known in prices.items() if known},
+                CONF_PRICE_UNITS: {
+                    key: unit for key, unit in units.items() if prices.get(key)
+                },
             },
         )
         entry.runtime_data.history.async_check()
